@@ -37,7 +37,7 @@
     "esports",
     "schema"
   ],
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.25.1",
   "license": "MIT",
   "dependencies": {
     "jszip": "^3.10.2"
@@ -53,5 +53,15 @@
   },
   "peerDependencies": {
     "zod": ">=4.6.6 <5"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.x",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }
