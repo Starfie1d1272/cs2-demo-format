@@ -39,13 +39,17 @@ jobs:
               - 'scripts/**'
               - 'fixtures/**'
               - 'package.json'
+              - 'crates/cs2df/Cargo.toml'
               - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
               - 'tsconfig.json'
+              - '.prettierrc.json'
               - '.github/workflows/ci.yml'
             rust:
               - 'crates/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+              - 'rust-toolchain.toml'
               - 'fixtures/v3-mid/**'
               - '.github/workflows/ci.yml'
 
