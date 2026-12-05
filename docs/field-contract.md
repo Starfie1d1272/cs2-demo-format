@@ -4,7 +4,7 @@
 Machine validation 由 `spec/*.schema.json` (生成自 `schemas/index.ts`) 承担。
 README 只作为上手入口；字段级语义、派生指标和 producer 要求以本文档为准。
 
-Schema version: `cs2-demo-format/3.0`
+Schema versions: `cs2-demo-format/3.0` / `cs2-demo-format/3.1`
 
 ---
 
@@ -26,8 +26,8 @@ side     = rounds[roundNumber].teamASide  当 teamKey == "teamA"
 ### 整数流
 
 `replay.json`、`duels.json`、`shots.json` 不含任何浮点数。所有值均为整数：
-- 坐标：游戏单位 × `coordScale`（默认 1）
-- 角度：度数 × `angleScale`（默认 10 → 0.1° 精度）
+- 坐标：storedCoordinate = round(worldCoordinate / coordScale)（默认 1）；worldCoordinate ≈ storedCoordinate × coordScale
+- 角度：storedAngle = round(angleDegrees × angleScale)（默认 10 → 0.1° 精度）；angleDegrees ≈ storedAngle / angleScale
 - 闪光时长：0.1 秒为单位（0–60）
 - 金钱：整数
 
@@ -52,7 +52,7 @@ encoded[i] = value[i] − value[i−1]   (i > 0)
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `schemaVersion` | `"cs2-demo-format/3.0"` | |
+| `schemaVersion` | `"cs2-demo-format/3.0"` 或 `"cs2-demo-format/3.1"` | |
 | `exporter.name` / `exporter.version` | string | 导出工具标识 |
 | `parser.name` / `parser.version` | string | 底层 demo parser |
 | `demo.hash` | string(64 hex) 或 null | 源 .dem 的 SHA-256 |
@@ -64,7 +64,7 @@ encoded[i] = value[i] − value[i−1]   (i > 0)
 
 Required keys: `match`, `players`, `rounds`, `playerStats`, `playerEconomies`,
 `kills`, `damages`, `blinds`, `bombs`, `grenades`, `clutches`.
-Optional: `shots`, `replay`, `duels`。
+Optional: `shots`, `replay`, `duels`, `weapons`（3.1+）。
 
 ---
 
@@ -304,7 +304,7 @@ v3 移除: `siteId`（per-map 实体索引，与 site 冗余）。
 | `tracks[].weapon` | weaponDict 索引 |
 | `tracks[].x` / `y` / `z` | delta；开枪者位置 |
 | `tracks[].vx` / `vy` / `vz` | 速度（非 delta，帧间无相关性） |
-| `tracks[].yaw` / `pitch` | delta；视角角度 × angleScale |
+| `tracks[].yaw` / `pitch` | delta；storedAngle = round(angleDegrees × angleScale) |
 | `tracks[].accuracyPenalty` | plain（可选，3.1+）；精度惩罚 × 1000 |
 | `tracks[].recoilIdx` | plain（可选，3.1+）；后坐力索引 |
 | `tracks[].ammo` | plain（可选，3.1+）；当前弹匣子弹数 |
@@ -334,8 +334,8 @@ Replay track 从本回合 `freezeEndTick` 开始；非最终回合延伸到下�
 | Track 列 | 编码 | 说明 |
 |---|---|---|
 | `playerIndex` | scalar | |
-| `x` / `y` / `z` | delta | 坐标 / coordScale |
-| `yaw` / `pitch` | delta | 视角 × angleScale |
+| `x` / `y` / `z` | delta | 坐标：storedCoordinate = round(worldCoordinate / coordScale) |
+| `yaw` / `pitch` | delta | 视角：storedAngle = round(angleDegrees × angleScale) |
 | `hp` | plain | 血量 0–100 |
 | `armor` | plain | 护甲 0–100 |
 | `money` | delta | 现金余额 |

@@ -1138,14 +1138,19 @@ pub fn build_clutches(
     }
 
     for rnd in rounds {
-        let Some(mut rnd_kills) = kills_by_round.remove(&rnd.round_number) else {
+        let Some(rnd_kills) = kills_by_round.remove(&rnd.round_number) else {
             continue;
         };
-        rnd_kills.sort_by_key(|k| k.tick);
+        let mut active_kills: Vec<&KillRow> = rnd_kills
+            .into_iter()
+            .filter(|k| k.tick <= rnd.end_tick)
+            .collect();
+        active_kills.sort_by_key(|k| k.tick);
+        let round_dead: HashSet<usize> = active_kills.iter().map(|k| k.victim_index).collect();
 
         let mut clutch_detected = HashSet::new();
         let mut dead = HashSet::new();
-        for k in &rnd_kills {
+        for (kill_pos, k) in active_kills.iter().enumerate() {
             dead.insert(k.victim_index);
             let a_alive: Vec<usize> = team_a_players.difference(&dead).copied().collect();
             let b_alive: Vec<usize> = team_b_players.difference(&dead).copied().collect();
@@ -1161,9 +1166,12 @@ pub fn build_clutches(
                 if !clutch_detected.insert(idx) {
                     continue;
                 }
-                let remaining_kills = rnd_kills
+                let kill_count = active_kills[kill_pos + 1..]
                     .iter()
-                    .filter(|kk| kk.tick >= k.tick && kk.killer_index == Some(idx))
+                    .filter(|kk| {
+                        kk.killer_index == Some(idx)
+                            && players.team_of_index(idx) != players.team_of_index(kk.victim_index)
+                    })
                     .count();
                 out.push(ClutchRow {
                     round_number: rnd.round_number,
@@ -1171,8 +1179,8 @@ pub fn build_clutches(
                     clutcher_index: idx,
                     opponent_count: opp_alive.len(),
                     won: rnd.winner_team_key == team_key,
-                    survived: !dead.contains(&idx),
-                    kill_count: remaining_kills.min(5),
+                    survived: !round_dead.contains(&idx),
+                    kill_count: kill_count.min(5),
                 });
             }
         }
@@ -1485,16 +1493,28 @@ pub fn build_player_stats(
         .map(|i| StatsAccum::new(i, total_rounds))
         .collect();
 
+    let is_player_kill =
+        |k: &KillRow| -> bool { k.killer_index.is_some_and(|ki| ki != k.victim_index) };
+    let is_enemy_kill = |k: &KillRow| -> bool {
+        k.killer_index.is_some_and(|ki| {
+            ki != k.victim_index
+                && players.team_of_index(ki) != players.team_of_index(k.victim_index)
+        })
+    };
+
     let mut kills_per_round: HashMap<(usize, i64), usize> = HashMap::new();
     for k in kills {
         let n = k.round_number;
         let v = &mut stats[k.victim_index];
         v.row.deaths += 1;
         v.rounds_with_death.insert(n);
-
-        let killer_idx = k.killer_index.filter(|&ki| ki != k.victim_index);
-        if let Some(ki) = killer_idx {
+        if is_player_kill(k) {
             stats[k.victim_index].row.combat_death_count += 1;
+        } else {
+            stats[k.victim_index].row.bomb_death_count += 1;
+        }
+
+        if let Some(ki) = k.killer_index.filter(|_| is_enemy_kill(k)) {
             let kl = &mut stats[ki];
             kl.row.kills += 1;
             kl.rounds_with_kill.insert(n);
@@ -1508,8 +1528,6 @@ pub fn build_player_stats(
                 kl.row.wallbang_kill_count += 1;
             }
             *kills_per_round.entry((ki, n)).or_insert(0) += 1;
-        } else {
-            stats[k.victim_index].row.bomb_death_count += 1;
         }
 
         if k.trade_kill {
@@ -1522,13 +1540,13 @@ pub fn build_player_stats(
             v.row.trade_death_count += 1;
             v.rounds_traded.insert(n);
         }
-        if let Some(ai) = k.assister_index {
-            let a = &mut stats[ai];
-            a.row.assists += 1;
-            a.rounds_with_assist.insert(n);
-        }
-        if k.flash_assist {
-            if let Some(fai) = k.flash_assister_index {
+        if is_player_kill(k) {
+            if let Some(ai) = k.assister_index {
+                let a = &mut stats[ai];
+                a.row.assists += 1;
+                a.rounds_with_assist.insert(n);
+            }
+            if let Some(fai) = k.flash_assister_index.filter(|_| k.flash_assist) {
                 stats[fai].row.flash_assist_count += 1;
             }
         }
@@ -1536,13 +1554,9 @@ pub fn build_player_stats(
 
     let mut collateral_groups: HashMap<(usize, i64), usize> = HashMap::new();
     for k in kills {
-        let Some(ki) = k.killer_index else {
-            continue;
-        };
-        if ki == k.victim_index {
-            continue;
+        if let Some(ki) = k.killer_index.filter(|_| is_enemy_kill(k)) {
+            *collateral_groups.entry((ki, k.tick)).or_insert(0) += 1;
         }
-        *collateral_groups.entry((ki, k.tick)).or_insert(0) += 1;
     }
     for ((ki, _), cnt) in collateral_groups {
         if cnt >= 2 {
@@ -1573,6 +1587,9 @@ pub fn build_player_stats(
     let mut first_kills: HashMap<i64, usize> = HashMap::new();
     let mut first_deaths: HashMap<i64, usize> = HashMap::new();
     for k in sorted_kills {
+        if !is_enemy_kill(k) {
+            continue;
+        }
         if let Some(ki) = k.killer_index {
             first_kills.entry(k.round_number).or_insert(ki);
         }
