@@ -62,6 +62,8 @@ match.zip
 
 ## 版本亮点
 
+- **v5.0.1 统一敌方击杀统计和残局口径。**
+  残局存活和击杀数以回合结束时为准。
 - **v5.0.0 正式切换纯 Rust `cs2df` 单二进制并升级至 `cs2-demo-format/3.1`。**
   移除旧 Python 实现，通过 GitHub Releases 提供 macOS Apple Silicon / Linux x64 /
   Windows x64 预编译二进制；新增 `3.1` 高信息密度扩展，并将 TypeScript 消费端

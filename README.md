@@ -67,6 +67,8 @@ For every field and calculation rule, see
 
 ## Release Highlights
 
+- **v5.0.1 aligns enemy-kill statistics and clutch outcomes.**
+  Clutch survival and kills use the round-end boundary.
 - **v5.0.0 switches to the pure-Rust `cs2df` CLI and `cs2-demo-format/3.1`.**
   Removes the legacy Python exporter, ships prebuilt binaries for macOS
   Apple Silicon, Linux x64, and Windows x64 via GitHub Releases, adds `3.1`
