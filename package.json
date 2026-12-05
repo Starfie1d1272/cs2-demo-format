@@ -1,6 +1,6 @@
 {
   "name": "cs2-demo-format",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Implementation-neutral CS2 demo export format with ZIP schemas, TypeScript types, and validators",
   "repository": {
     "type": "git",

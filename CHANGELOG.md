@@ -3,6 +3,14 @@
 All notable changes to cs2-demo-format are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semver](https://semver.org/)
 
+## 5.0.1 — 2026-12-06
+
+### Fixed
+
+- 玩家进攻统计和首杀、首死按敌方击杀计算。助攻要求击杀者为另一名玩家。
+- 残局存活和击杀数以回合结束为界，同 tick 事件沿用原始顺序。
+- 字段合同统一 `coordScale` 解码公式，并补充 3.1 可选字段。
+
 ## 5.0.0 — 2026-11-28
 
 ### Breaking Changes
