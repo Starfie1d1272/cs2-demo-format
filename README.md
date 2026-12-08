@@ -67,6 +67,9 @@ For every field and calculation rule, see
 
 ## Release Highlights
 
+- **v5.0.2 assigns pistol-round team economy by round result.** Both teams are
+  `pistol` in R1/R13; a pistol-round winner is `full` in R2/R14 even when player
+  economy samples are missing.
 - **v5.0.1 aligns enemy-kill statistics and clutch outcomes.**
   Clutch survival and kills use the round-end boundary.
 - **v5.0.0 switches to the pure-Rust `cs2df` CLI and `cs2-demo-format/3.1`.**
