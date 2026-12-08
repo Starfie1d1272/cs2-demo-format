@@ -1232,15 +1232,17 @@ fn is_pistol_round(round_number: i64) -> bool {
     matches!(round_number, 1 | 13)
 }
 
-fn is_pistol_conversion_round(round_number: i64, team_key: TeamKey, rounds: &[RoundRow]) -> bool {
-    let prev = round_number - 1;
-    if !matches!(prev, 1 | 13) {
-        return false;
+fn is_pistol_conversion_round(
+    round_number: i64,
+    team_key: TeamKey,
+    round_1_winner: Option<TeamKey>,
+    round_13_winner: Option<TeamKey>,
+) -> bool {
+    match round_number {
+        2 => round_1_winner == Some(team_key),
+        14 => round_13_winner == Some(team_key),
+        _ => false,
     }
-    rounds
-        .iter()
-        .find(|r| r.round_number == prev)
-        .is_some_and(|r| r.winner_team_key == team_key)
 }
 
 fn economy_type(
@@ -1336,7 +1338,14 @@ pub fn build_economies(
         team_round_types.entry((n, key)).or_default().push(eco_type);
     }
 
-    let rounds_snapshot = rounds.to_vec();
+    let round_1_winner = rounds
+        .iter()
+        .find(|rd| rd.round_number == 1)
+        .map(|rd| rd.winner_team_key);
+    let round_13_winner = rounds
+        .iter()
+        .find(|rd| rd.round_number == 13)
+        .map(|rd| rd.winner_team_key);
     for rd in rounds.iter_mut() {
         if is_pistol_round(rd.round_number) {
             rd.team_a_economy = EconomyType::Pistol;
@@ -1344,13 +1353,23 @@ pub fn build_economies(
             continue;
         }
 
-        if is_pistol_conversion_round(rd.round_number, TeamKey::TeamA, &rounds_snapshot) {
+        if is_pistol_conversion_round(
+            rd.round_number,
+            TeamKey::TeamA,
+            round_1_winner,
+            round_13_winner,
+        ) {
             rd.team_a_economy = EconomyType::Full;
         } else if let Some(types) = team_round_types.get(&(rd.round_number, TeamKey::TeamA)) {
             rd.team_a_economy = team_economy_vote(types);
         }
 
-        if is_pistol_conversion_round(rd.round_number, TeamKey::TeamB, &rounds_snapshot) {
+        if is_pistol_conversion_round(
+            rd.round_number,
+            TeamKey::TeamB,
+            round_1_winner,
+            round_13_winner,
+        ) {
             rd.team_b_economy = EconomyType::Full;
         } else if let Some(types) = team_round_types.get(&(rd.round_number, TeamKey::TeamB)) {
             rd.team_b_economy = team_economy_vote(types);
@@ -1731,19 +1750,29 @@ mod economy_assignment_tests {
 
     fn round(round_number: i64, winner_team_key: TeamKey) -> RoundRow {
         let start_tick = round_number * 1_000;
+        let team_a_side = if round_number >= 13 {
+            Side::Ct
+        } else {
+            Side::T
+        };
+        let team_b_side = team_a_side.opposite();
+        let winner_side = match winner_team_key {
+            TeamKey::TeamA => team_a_side,
+            TeamKey::TeamB => team_b_side,
+        };
         RoundRow {
             round_number,
             start_tick,
             freeze_end_tick: start_tick + 10,
             end_tick: start_tick + 900,
-            team_a_side: Side::T,
-            team_b_side: Side::Ct,
+            team_a_side,
+            team_b_side,
             team_a_score_before: 0,
             team_b_score_before: 0,
             team_a_economy: EconomyType::Semi,
             team_b_economy: EconomyType::Semi,
             winner_team_key,
-            winner_side: Side::T,
+            winner_side,
             end_reason: "target_bombed".to_string(),
         }
     }
@@ -1811,10 +1840,10 @@ mod economy_assignment_tests {
         }
     }
 
-    fn assign_economies(rounds: &mut [RoundRow], economy_raw: &[EconomyRawRow]) {
+    fn assign_economies(rounds: &mut [RoundRow], economy_raw: &[EconomyRawRow]) -> Vec<EconomyRow> {
         let players = players();
         let round_model = round_model(rounds);
-        build_economies(economy_raw, &players, &round_model, rounds);
+        build_economies(economy_raw, &players, &round_model, rounds)
     }
 
     fn team_economies(rounds: &[RoundRow], round_number: i64) -> (EconomyType, EconomyType) {
@@ -1829,8 +1858,9 @@ mod economy_assignment_tests {
     fn pistol_rounds_assign_both_teams_without_economy_samples() {
         let mut rounds = vec![round(1, TeamKey::TeamA), round(13, TeamKey::TeamB)];
 
-        assign_economies(&mut rounds, &[]);
+        let economy_rows = assign_economies(&mut rounds, &[]);
 
+        assert!(economy_rows.is_empty());
         assert_eq!(
             team_economies(&rounds, 1),
             (EconomyType::Pistol, EconomyType::Pistol)
@@ -1849,8 +1879,9 @@ mod economy_assignment_tests {
             economy_sample(13, 5, EconomyType::Full),
         ];
 
-        assign_economies(&mut rounds, &economy_raw);
+        let economy_rows = assign_economies(&mut rounds, &economy_raw);
 
+        assert_eq!(economy_rows.len(), 2);
         assert_eq!(
             team_economies(&rounds, 1),
             (EconomyType::Pistol, EconomyType::Pistol)
@@ -1870,8 +1901,9 @@ mod economy_assignment_tests {
             round(14, TeamKey::TeamA),
         ];
 
-        assign_economies(&mut rounds, &[]);
+        let economy_rows = assign_economies(&mut rounds, &[]);
 
+        assert!(economy_rows.is_empty());
         assert_eq!(
             team_economies(&rounds, 2),
             (EconomyType::Full, EconomyType::Semi)
@@ -1885,9 +1917,11 @@ mod economy_assignment_tests {
     #[test]
     fn complete_samples_keep_team_votes_in_regulation_and_overtime() {
         let mut rounds = vec![
+            round(9, TeamKey::TeamB),
             round(10, TeamKey::TeamA),
             round(25, TeamKey::TeamB),
             round(26, TeamKey::TeamA),
+            round(27, TeamKey::TeamB),
         ];
         let mut economy_raw = Vec::new();
         for (round_number, team_a_types, team_b_types) in [
@@ -1953,8 +1987,12 @@ mod economy_assignment_tests {
             ));
         }
 
-        assign_economies(&mut rounds, &economy_raw);
+        let economy_rows = assign_economies(&mut rounds, &economy_raw);
 
+        assert_eq!(
+            team_economies(&rounds, 9),
+            (EconomyType::Semi, EconomyType::Semi)
+        );
         assert_eq!(
             team_economies(&rounds, 10),
             (EconomyType::Force, EconomyType::Full)
@@ -1966,6 +2004,60 @@ mod economy_assignment_tests {
         assert_eq!(
             team_economies(&rounds, 26),
             (EconomyType::Semi, EconomyType::Eco)
+        );
+        assert_eq!(
+            team_economies(&rounds, 27),
+            (EconomyType::Semi, EconomyType::Semi)
+        );
+        assert!(economy_rows
+            .iter()
+            .all(|row| !matches!(row.round_number, 9 | 27)));
+    }
+
+    #[test]
+    fn pistol_conversion_overrides_team_votes_but_keeps_player_types() {
+        let mut rounds = vec![
+            round(1, TeamKey::TeamA),
+            round(2, TeamKey::TeamB),
+            round(13, TeamKey::TeamB),
+            round(14, TeamKey::TeamA),
+        ];
+        let economy_raw = vec![
+            economy_sample(2, 0, EconomyType::Semi),
+            economy_sample(2, 5, EconomyType::Force),
+            economy_sample(14, 0, EconomyType::Eco),
+            economy_sample(14, 5, EconomyType::Semi),
+        ];
+
+        let economy_rows = assign_economies(&mut rounds, &economy_raw);
+
+        assert_eq!(
+            team_economies(&rounds, 2),
+            (EconomyType::Full, EconomyType::Force)
+        );
+        assert_eq!(
+            team_economies(&rounds, 14),
+            (EconomyType::Eco, EconomyType::Full)
+        );
+        assert_eq!(economy_rows.len(), 4);
+        assert!(economy_rows
+            .iter()
+            .all(|row| matches!(row.round_number, 2 | 14)));
+        assert_eq!(
+            economy_rows
+                .iter()
+                .find(|row| row.round_number == 2 && row.player_index == 0)
+                .unwrap()
+                .eco_type,
+            EconomyType::Semi
+        );
+        assert_eq!(
+            economy_rows
+                .iter()
+                .find(|row| row.round_number == 14 && row.player_index == 5)
+                .unwrap()
+                .eco_type,
+            EconomyType::Semi
         );
     }
 }
