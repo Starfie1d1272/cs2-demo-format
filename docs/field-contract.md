@@ -104,7 +104,7 @@ Optional: `shots`, `replay`, `duels`, `weapons`（3.1+）。
 | `endTick` | integer ≥ 1 | `round_end`，本回合胜负判定 tick |
 | `teamASide` / `teamBSide` | `"t"` 或 `"ct"` | 必须互异 |
 | `teamAScoreBefore` / `teamBScoreBefore` | integer ≥ 0 | 进入本回合前比分 |
-| `teamAEconomy` / `teamBEconomy` | economy type | 队伍经济分类（5 名队员多数投票） |
+| `teamAEconomy` / `teamBEconomy` | economy type | 按回合优先级赋值：手枪局为 `pistol`，胜手枪后的次局为 `full`；其他回合使用有效个人经济采样 |
 | `winnerTeamKey` | `"teamA"` 或 `"teamB"` | |
 | `winnerSide` | `"t"` 或 `"ct"` | 必须匹配 winnerTeamKey 的阵营 |
 | `endReason` | end reason | |
@@ -121,9 +121,13 @@ Tick order: `startTick < freezeEndTick ≤ endTick`.
 4. `force` — `startMoney > 0` 且 `moneySpent / startMoney >= 0.80`
 5. `semi` — 其余情况
 
-**队伍经济**：5 名队员个人类型多数投票，平局按 `pistol < eco < semi < force < full` 取高。
+**队伍经济**按回合确定性赋值，优先级如下：
 
-**手枪局转换轮次** (R2 / R14 中赢下前一个手枪局的队伍)：队伍经济固定为 `full`。
+1. R1 / R13 双方均为 `pistol`，与个人经济采样无关。
+2. R2 / R14 中赢下紧邻手枪局的队伍固定为 `full`，与个人经济采样无关。
+3. 其他回合中，有有效个人经济采样的队伍按个人类型多数投票；平局按 `pistol`、`eco`、`semi`、`force`、`full` 的顺序取最先出现者。
+4. 其他回合没有有效个人经济采样时保留缺省值 `semi`。加时赛（R25+）使用相同的投票与缺省规则。
+
 设计意图：手枪局胜方经济上相对于输方已是"长枪局"级别优势；输方通常 eco/force。
 "conversion" 的语义隐含在 roundNumber 和前轮 winnerTeamKey 中，不单独输出枚举值。
 
