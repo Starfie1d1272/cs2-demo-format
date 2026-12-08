@@ -3,6 +3,12 @@
 All notable changes to cs2-demo-format are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semver](https://semver.org/)
 
+## 5.0.2 — 2026-12-08
+
+### Fixed
+
+- 手枪局 R1/R13 双方队伍经济固定为 `pistol`；胜方在 R2/R14 固定为 `full`，即使缺少选手经济采样也能确定分类。其他回合仍按有效个人样本投票，无采样时保留默认值。
+
 ## 5.0.1 — 2026-12-06
 
 ### Fixed
