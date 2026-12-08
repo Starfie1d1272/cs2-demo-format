@@ -1336,21 +1336,24 @@ pub fn build_economies(
         team_round_types.entry((n, key)).or_default().push(eco_type);
     }
 
-    let mut votes: HashMap<(i64, TeamKey), EconomyType> = HashMap::new();
-    for ((rn, key), types) in &team_round_types {
-        let mut vote = team_economy_vote(types);
-        if is_pistol_conversion_round(*rn, *key, rounds) {
-            vote = EconomyType::Full;
-        }
-        votes.insert((*rn, *key), vote);
-    }
-
+    let rounds_snapshot = rounds.to_vec();
     for rd in rounds.iter_mut() {
-        if let Some(&v) = votes.get(&(rd.round_number, TeamKey::TeamA)) {
-            rd.team_a_economy = v;
+        if is_pistol_round(rd.round_number) {
+            rd.team_a_economy = EconomyType::Pistol;
+            rd.team_b_economy = EconomyType::Pistol;
+            continue;
         }
-        if let Some(&v) = votes.get(&(rd.round_number, TeamKey::TeamB)) {
-            rd.team_b_economy = v;
+
+        if is_pistol_conversion_round(rd.round_number, TeamKey::TeamA, &rounds_snapshot) {
+            rd.team_a_economy = EconomyType::Full;
+        } else if let Some(types) = team_round_types.get(&(rd.round_number, TeamKey::TeamA)) {
+            rd.team_a_economy = team_economy_vote(types);
+        }
+
+        if is_pistol_conversion_round(rd.round_number, TeamKey::TeamB, &rounds_snapshot) {
+            rd.team_b_economy = EconomyType::Full;
+        } else if let Some(types) = team_round_types.get(&(rd.round_number, TeamKey::TeamB)) {
+            rd.team_b_economy = team_economy_vote(types);
         }
     }
 
@@ -1718,4 +1721,251 @@ pub fn build_player_stats(
             s.row
         })
         .collect()
+}
+
+#[cfg(test)]
+mod economy_assignment_tests {
+    use super::*;
+    use crate::enums::Side;
+    use crate::rounds::RoundWindow;
+
+    fn round(round_number: i64, winner_team_key: TeamKey) -> RoundRow {
+        let start_tick = round_number * 1_000;
+        RoundRow {
+            round_number,
+            start_tick,
+            freeze_end_tick: start_tick + 10,
+            end_tick: start_tick + 900,
+            team_a_side: Side::T,
+            team_b_side: Side::Ct,
+            team_a_score_before: 0,
+            team_b_score_before: 0,
+            team_a_economy: EconomyType::Semi,
+            team_b_economy: EconomyType::Semi,
+            winner_team_key,
+            winner_side: Side::T,
+            end_reason: "target_bombed".to_string(),
+        }
+    }
+
+    fn round_model(rounds: &[RoundRow]) -> RoundModel {
+        let windows = rounds
+            .iter()
+            .map(|rd| RoundWindow {
+                round_number: rd.round_number,
+                start_tick: rd.start_tick,
+                freeze_end_tick: rd.freeze_end_tick,
+                end_tick: rd.end_tick,
+                next_start_tick: None,
+            })
+            .collect();
+        let side_map = rounds
+            .iter()
+            .flat_map(|rd| {
+                [
+                    ((rd.round_number, TeamKey::TeamA), rd.team_a_side),
+                    ((rd.round_number, TeamKey::TeamB), rd.team_b_side),
+                ]
+            })
+            .collect();
+        RoundModel::new(windows, side_map)
+    }
+
+    fn player_steamid(player_number: usize) -> u64 {
+        76_561_198_000_000_000 + player_number as u64
+    }
+
+    fn players() -> PlayerDirectory {
+        let player_info = (0..10)
+            .map(|player_number| PlayerInfoRow {
+                steamid: Some(player_steamid(player_number)),
+                name: None,
+                team_num: Some(if player_number < 5 { 2 } else { 3 }),
+                crosshair_code: None,
+            })
+            .collect::<Vec<_>>();
+        build_players(&player_info)
+    }
+
+    fn economy_sample(
+        round_number: i64,
+        player_number: usize,
+        eco_type: EconomyType,
+    ) -> EconomyRawRow {
+        let (cash_spent_this_round, current_equip_value) = match eco_type {
+            EconomyType::Pistol | EconomyType::Eco => (0, 0),
+            EconomyType::Semi => (1_000, 2_000),
+            EconomyType::Force => (4_000, 2_000),
+            EconomyType::Full => (4_000, 4_000),
+        };
+        EconomyRawRow {
+            tick: round_number * 1_000 + 10,
+            steamid: Some(player_steamid(player_number)),
+            cash_spent_this_round,
+            current_equip_value,
+            start_balance: 5_000,
+            armor: 0,
+            has_helmet: false,
+            has_defuser: false,
+            inventory: Vec::new(),
+        }
+    }
+
+    fn assign_economies(rounds: &mut [RoundRow], economy_raw: &[EconomyRawRow]) {
+        let players = players();
+        let round_model = round_model(rounds);
+        build_economies(economy_raw, &players, &round_model, rounds);
+    }
+
+    fn team_economies(rounds: &[RoundRow], round_number: i64) -> (EconomyType, EconomyType) {
+        let rd = rounds
+            .iter()
+            .find(|rd| rd.round_number == round_number)
+            .unwrap();
+        (rd.team_a_economy, rd.team_b_economy)
+    }
+
+    #[test]
+    fn pistol_rounds_assign_both_teams_without_economy_samples() {
+        let mut rounds = vec![round(1, TeamKey::TeamA), round(13, TeamKey::TeamB)];
+
+        assign_economies(&mut rounds, &[]);
+
+        assert_eq!(
+            team_economies(&rounds, 1),
+            (EconomyType::Pistol, EconomyType::Pistol)
+        );
+        assert_eq!(
+            team_economies(&rounds, 13),
+            (EconomyType::Pistol, EconomyType::Pistol)
+        );
+    }
+
+    #[test]
+    fn pistol_rounds_assign_both_teams_with_one_sided_samples() {
+        let mut rounds = vec![round(1, TeamKey::TeamA), round(13, TeamKey::TeamB)];
+        let economy_raw = vec![
+            economy_sample(1, 0, EconomyType::Semi),
+            economy_sample(13, 5, EconomyType::Full),
+        ];
+
+        assign_economies(&mut rounds, &economy_raw);
+
+        assert_eq!(
+            team_economies(&rounds, 1),
+            (EconomyType::Pistol, EconomyType::Pistol)
+        );
+        assert_eq!(
+            team_economies(&rounds, 13),
+            (EconomyType::Pistol, EconomyType::Pistol)
+        );
+    }
+
+    #[test]
+    fn pistol_winners_receive_full_conversion_without_samples() {
+        let mut rounds = vec![
+            round(1, TeamKey::TeamA),
+            round(2, TeamKey::TeamB),
+            round(13, TeamKey::TeamB),
+            round(14, TeamKey::TeamA),
+        ];
+
+        assign_economies(&mut rounds, &[]);
+
+        assert_eq!(
+            team_economies(&rounds, 2),
+            (EconomyType::Full, EconomyType::Semi)
+        );
+        assert_eq!(
+            team_economies(&rounds, 14),
+            (EconomyType::Semi, EconomyType::Full)
+        );
+    }
+
+    #[test]
+    fn complete_samples_keep_team_votes_in_regulation_and_overtime() {
+        let mut rounds = vec![
+            round(10, TeamKey::TeamA),
+            round(25, TeamKey::TeamB),
+            round(26, TeamKey::TeamA),
+        ];
+        let mut economy_raw = Vec::new();
+        for (round_number, team_a_types, team_b_types) in [
+            (
+                10,
+                [
+                    EconomyType::Eco,
+                    EconomyType::Full,
+                    EconomyType::Force,
+                    EconomyType::Force,
+                    EconomyType::Semi,
+                ],
+                [
+                    EconomyType::Full,
+                    EconomyType::Full,
+                    EconomyType::Semi,
+                    EconomyType::Eco,
+                    EconomyType::Force,
+                ],
+            ),
+            (
+                25,
+                [
+                    EconomyType::Eco,
+                    EconomyType::Eco,
+                    EconomyType::Semi,
+                    EconomyType::Force,
+                    EconomyType::Full,
+                ],
+                [
+                    EconomyType::Semi,
+                    EconomyType::Semi,
+                    EconomyType::Full,
+                    EconomyType::Full,
+                    EconomyType::Force,
+                ],
+            ),
+            (
+                26,
+                [
+                    EconomyType::Full,
+                    EconomyType::Semi,
+                    EconomyType::Semi,
+                    EconomyType::Eco,
+                    EconomyType::Force,
+                ],
+                [
+                    EconomyType::Eco,
+                    EconomyType::Eco,
+                    EconomyType::Force,
+                    EconomyType::Semi,
+                    EconomyType::Full,
+                ],
+            ),
+        ] {
+            economy_raw.extend(team_a_types.into_iter().enumerate().map(
+                |(player_offset, eco_type)| economy_sample(round_number, player_offset, eco_type),
+            ));
+            economy_raw.extend(team_b_types.into_iter().enumerate().map(
+                |(player_offset, eco_type)| {
+                    economy_sample(round_number, player_offset + 5, eco_type)
+                },
+            ));
+        }
+
+        assign_economies(&mut rounds, &economy_raw);
+
+        assert_eq!(
+            team_economies(&rounds, 10),
+            (EconomyType::Force, EconomyType::Full)
+        );
+        assert_eq!(
+            team_economies(&rounds, 25),
+            (EconomyType::Eco, EconomyType::Semi)
+        );
+        assert_eq!(
+            team_economies(&rounds, 26),
+            (EconomyType::Semi, EconomyType::Eco)
+        );
+    }
 }
