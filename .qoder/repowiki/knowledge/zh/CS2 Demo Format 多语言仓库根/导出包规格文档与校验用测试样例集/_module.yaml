@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: fixtures_and_docs
+title: 导出包规格文档与校验用测试样例集
+scope:
+    - fixtures/
+    - docs/
+source_files: []
+depends_on: []
+related_to:
+    - path: ts_schemas
+      reason: scripts/validate-fixtures.ts 用 schemas/index.ts 的 Zod schema（导出到 spec/*.schema.json）校验 fixtures/ 中的示例导出包。
+kk_module_id: 507cc021-3fb0-4744-b6a6-c65c8c41d7ac
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 7cc8bf93-80b6-48e3-a48b-52b9bbfd189a
+        title: 导出包规格文档与校验用测试样例集
+    coding_conventions:
+        id: 572e3877-c408-4573-8113-a95fabfeb92c
+        title: 导出包规格文档与校验用测试样例集
+    overview:
+        id: 564c46e5-dfb4-4ab8-91e2-20323a7a5bbb
+        title: 导出包规格文档与校验用测试样例集
+    tech_stack:
+        id: 82301e97-7d62-4126-a505-76022ca16f4f
+        title: 导出包规格文档与校验用测试样例集
+    unique_setup_and_commands:
+        id: 2119f37a-8c76-4157-8442-101b121ec764
+        title: 导出包规格文档与校验用测试样例集

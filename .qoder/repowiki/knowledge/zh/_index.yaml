@@ -1,0 +1,135 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+commit: a57ae0106dd2d81a83f3fde46e8afa2dc5f1284b
+branch: main
+exported_at: "2026-12-09T11:12:01Z"
+modules:
+    cs2df_cli:
+        dir_name: CS2 Demo Format v3 CLI 导出器与校验器
+        title: CS2 Demo Format v3 CLI 导出器与校验器
+        scope:
+            - crates/cs2df/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: demoparser
+              reason: CS2DF CLI 调用 demoparser::parse_demo 解析 .dem 文件并导出为 cs2-demo-format v3 ZIP。
+    csgoproto:
+        dir_name: CSGO_Source Engine Protobuf 数据绑定
+        title: CS:GO/Source Engine Protobuf 数据绑定
+        scope:
+            - crates/csgoproto/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: demoparser/second_pass
+              reason: 第二遍解析器直接 import 了 csgoproto 中的 CDemoPacket、CsvcMsgServerInfo、EDemoCommands 等 protobuf 类型以解包 netmessages。
+    demoparser:
+        dir_name: CS2 Demo 解析器库（demoparser）
+        title: CS2 Demo 解析器库（demoparser）
+        scope:
+            - crates/demoparser/
+        source_files: []
+        children:
+            - demoparser/first_pass
+            - demoparser/second_pass
+            - demoparser/shared
+        depends_on: []
+        related_to: []
+    demoparser/first_pass:
+        dir_name: Demo First-Pass Parser (CS2 .dem 帧级解析)
+        title: Demo First-Pass Parser (CS2 .dem 帧级解析)
+        scope:
+            - crates/demoparser/src/first_pass/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: demoparser/second_pass
+              reason: 第一遍解析器产出的 FirstPassOutput（发送表、字符串表、属性路径查询结果）被第二遍解析器直接消费作为解包 netmessages 的输入。
+    demoparser/second_pass:
+        dir_name: Demo 第二遍解析器（Second Pass Parser）
+        title: Demo 第二遍解析器（Second Pass Parser）
+        scope:
+            - crates/demoparser/src/second_pass/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    demoparser/shared:
+        dir_name: Demo 解析核心共享基础设施
+        title: Demo 解析核心共享基础设施
+        scope:
+            - crates/demoparser/src/lib.rs
+            - crates/demoparser/src/maps.rs
+            - crates/demoparser/src/entity_handle.rs
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: demoparser/first_pass
+              reason: 第一遍与第二遍通过 entity_handle.rs、maps.rs 等共享原语编解码实体句柄、地图常量及位图标志。
+    fixtures_and_docs:
+        dir_name: 导出包规格文档与校验用测试样例集
+        title: 导出包规格文档与校验用测试样例集
+        scope:
+            - fixtures/
+            - docs/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: ts_schemas
+              reason: scripts/validate-fixtures.ts 用 schemas/index.ts 的 Zod schema（导出到 spec/*.schema.json）校验 fixtures/ 中的示例导出包。
+    root:
+        dir_name: CS2 Demo Format 多语言仓库根
+        title: CS2 Demo Format 多语言仓库根
+        scope:
+            - README.md
+            - README.zh-CN.md
+            - .gitignore
+            - .prettierrc.json
+            - .prettierignore
+            - package.json
+            - tsconfig.json
+            - Cargo.toml
+            - pnpm-workspace.yaml
+            - pnpm-lock.yaml
+            - ruff.toml
+            - rust-toolchain.toml
+            - AGENTS.md
+            - CLAUDE.md
+        source_files: []
+        children:
+            - cs2df_cli
+            - csgoproto
+            - demoparser
+            - fixtures_and_docs
+            - scripts_and_tooling
+            - ts_schemas
+        depends_on: []
+        related_to: []
+    scripts_and_tooling:
+        dir_name: 构建脚本与发布工具
+        title: 构建脚本与发布工具
+        scope:
+            - scripts/
+            - .changeset/
+            - .github/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    ts_schemas:
+        dir_name: CS2 Demo Format Zod Schema 与 JSON Schema 规范
+        title: CS2 Demo Format Zod Schema 与 JSON Schema 规范
+        scope:
+            - schemas/
+            - spec/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []

@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: csgoproto
+title: CS:GO/Source Engine Protobuf 数据绑定
+scope:
+    - crates/csgoproto/
+source_files: []
+depends_on: []
+related_to:
+    - path: demoparser/second_pass
+      reason: 第二遍解析器直接 import 了 csgoproto 中的 CDemoPacket、CsvcMsgServerInfo、EDemoCommands 等 protobuf 类型以解包 netmessages。
+kk_module_id: 645c7e78-dac3-4e6a-aeb8-fba2a74bf3ff
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 3975aaf0-410a-4231-88bf-ed81af5cd20f
+        title: CS:GO/Source Engine Protobuf 数据绑定
+    coding_conventions:
+        id: e562b85a-a1a6-4db2-adb4-1fb74d6870ef
+        title: CS:GO/Source Engine Protobuf 数据绑定
+    overview:
+        id: 99b69358-31de-42b5-ba75-43dbe6c907ce
+        title: CS:GO/Source Engine Protobuf 数据绑定
+    tech_stack:
+        id: 7633f777-3fd8-4926-8971-0d4883932c3e
+        title: CS:GO/Source Engine Protobuf 数据绑定
+    unique_setup_and_commands:
+        id: 34ba87c1-e29b-4057-b9ba-5bf338554d84
+        title: CS:GO/Source Engine Protobuf 数据绑定

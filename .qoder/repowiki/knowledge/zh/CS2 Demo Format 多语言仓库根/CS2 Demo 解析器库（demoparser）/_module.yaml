@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: demoparser
+title: CS2 Demo 解析器库（demoparser）
+scope:
+    - crates/demoparser/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e9ff5df0-aea6-4119-a81b-9135fe7b9ec6
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: a9afae67-b92f-47d2-8886-a93a31a04083
+        title: CS2 Demo 解析器库（demoparser）
+    coding_conventions:
+        id: 21d7d4e0-99f1-4e24-b41e-c003e9d1b477
+        title: CS2 Demo 解析器库（demoparser）
+    overview:
+        id: 8b1106a7-3d82-49e7-801d-f5e7f02566d7
+        title: CS2 Demo 解析器库（demoparser）
+    tech_stack:
+        id: 5e85a528-c27c-4820-8bef-f2f35d2eec0e
+        title: CS2 Demo 解析器库（demoparser）
+    unique_setup_and_commands:
+        id: 8c3a5c17-7b09-4809-9b4e-3e5b2b457bdb
+        title: CS2 Demo 解析器库（demoparser）

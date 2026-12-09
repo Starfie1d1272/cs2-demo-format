@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: ts_schemas
+title: CS2 Demo Format Zod Schema 与 JSON Schema 规范
+scope:
+    - schemas/
+    - spec/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 9f409dfd-32b2-4b2a-a6f9-6591cf86be65
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: d6ce1b12-aa82-4e11-9a10-84d97e28ee59
+        title: CS2 Demo Format Zod Schema 与 JSON Schema 规范
+    coding_conventions:
+        id: 00bf1b1e-4e5a-47ba-b565-7132bf5d0806
+        title: CS2 Demo Format Zod Schema 与 JSON Schema 规范
+    overview:
+        id: 98a6a1fb-49ef-4a11-acf5-cc4f7e0171d2
+        title: CS2 Demo Format Zod Schema 与 JSON Schema 规范
+    tech_stack:
+        id: 425044f9-b74a-4863-aba4-be461c1f4c98
+        title: CS2 Demo Format Zod Schema 与 JSON Schema 规范

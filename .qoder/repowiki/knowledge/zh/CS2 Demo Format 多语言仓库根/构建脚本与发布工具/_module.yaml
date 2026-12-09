@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: scripts_and_tooling
+title: 构建脚本与发布工具
+scope:
+    - scripts/
+    - .changeset/
+    - .github/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 818f2f60-4d2c-4f63-884c-a45214a47082
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 37e9321b-dc07-4c7e-a4a5-08c141cccebb
+        title: 构建脚本与发布工具
+    coding_conventions:
+        id: a9924f5b-3396-46c3-9cd6-a1473c5a628d
+        title: 构建脚本与发布工具
+    overview:
+        id: 58f0ba5a-9771-495d-aeb8-e902e078a36c
+        title: 构建脚本与发布工具
+    tech_stack:
+        id: ee525fc5-eaaf-4ff5-82f3-8b952d7ee899
+        title: 构建脚本与发布工具
+    unique_setup_and_commands:
+        id: e89aabd1-d0cd-457e-8f6e-c412952c17ea
+        title: 构建脚本与发布工具
