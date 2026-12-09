@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: demoparser/second_pass
+title: Demo 第二遍解析器（Second Pass Parser）
+scope:
+    - crates/demoparser/src/second_pass/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 92fe2bb5-73aa-4103-b116-7f4cb9b4ac4f
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 0d5fc7a5-3844-4301-a937-49bfe4b03542
+        title: Demo 第二遍解析器（Second Pass Parser）
+    coding_conventions:
+        id: c5a3194d-4095-47a6-8dbb-4395eefd7acb
+        title: Demo 第二遍解析器（Second Pass Parser）
+    overview:
+        id: b659a82f-da58-4557-954b-25e85fa5a0a7
+        title: Demo 第二遍解析器（Second Pass Parser）
+    tech_stack:
+        id: 690c8e0a-5af9-41d2-8d89-e64e99d82427
+        title: Demo 第二遍解析器（Second Pass Parser）

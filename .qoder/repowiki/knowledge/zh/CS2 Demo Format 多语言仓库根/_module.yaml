@@ -1,0 +1,51 @@
+schema_version: 1
+module_path: root
+title: CS2 Demo Format 多语言仓库根
+scope:
+    - README.md
+    - README.zh-CN.md
+    - .gitignore
+    - .prettierrc.json
+    - .prettierignore
+    - package.json
+    - tsconfig.json
+    - Cargo.toml
+    - pnpm-workspace.yaml
+    - pnpm-lock.yaml
+    - ruff.toml
+    - rust-toolchain.toml
+    - AGENTS.md
+    - CLAUDE.md
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7d272651-cfd3-43ac-a99e-2fda712c2a6d
+kk_cards:
+    architecture_design:
+        id: b11bd503-0e73-4fa8-82b8-53eb2e980354
+        title: CS2 Demo Format 多语言仓库根
+    coding_conventions:
+        id: 3fd32eda-d5eb-4328-9837-cd757665d356
+        title: CS2 Demo Format 多语言仓库根
+    overview:
+        id: 62b77b1a-c1d9-4bcf-9136-3689927c9dc6
+        title: CS2 Demo Format 多语言仓库根
+    tech_stack:
+        id: ff617809-22d2-4c9c-b910-d2849d36c3ac
+        title: CS2 Demo Format 多语言仓库根
+    unique_setup_and_commands:
+        id: f67c03fb-0072-4118-b030-cb1c61b91ba1
+        title: CS2 Demo Format 多语言仓库根
+    build_system:
+        id: a85abe09-29f8-461d-9580-70bbe5900581
+        title: 构建系统：pnpm + Cargo workspace 双管齐下的多语言构建与发布流程
+    dependency_management:
+        id: 69bd925e-ea65-4a2c-ba17-8355f386ad3a
+        title: pnpm + Cargo workspace 双生态依赖管理
+    error_handling:
+        id: 255d12e2-5d8f-4601-9934-530334729a80
+        title: Rust Result 错误模型 + Zod Schema 校验的双层错误处理体系
+kk_repo_cards:
+    - build_system
+    - dependency_management
+    - error_handling

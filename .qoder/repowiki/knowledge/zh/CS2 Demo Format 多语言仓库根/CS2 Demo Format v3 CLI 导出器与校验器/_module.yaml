@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: cs2df_cli
+title: CS2 Demo Format v3 CLI 导出器与校验器
+scope:
+    - crates/cs2df/
+source_files: []
+depends_on: []
+related_to:
+    - path: demoparser
+      reason: CS2DF CLI 调用 demoparser::parse_demo 解析 .dem 文件并导出为 cs2-demo-format v3 ZIP。
+kk_module_id: 9125ca35-cdcd-4c41-9355-7deec656efa0
+kk_cards:
+    architecture_design:
+        id: a2a6790c-1c0f-42a4-ba56-27571fbc428b
+        title: CS2 Demo Format v3 CLI 导出器与校验器
+    coding_conventions:
+        id: b3dce04c-34ee-4c02-867e-e810f382b2f1
+        title: CS2 Demo Format v3 CLI 导出器与校验器
+    overview:
+        id: cdbc14fa-33a6-494b-8740-7b7526bf52a2
+        title: CS2 Demo Format v3 CLI 导出器与校验器
+    tech_stack:
+        id: a6097489-9f11-4303-ac1f-7739d860b7cb
+        title: CS2 Demo Format v3 CLI 导出器与校验器
+    unique_setup_and_commands:
+        id: 5ca2077c-c6e2-4ff3-98e1-6d903b7313ba
+        title: CS2 Demo Format v3 CLI 导出器与校验器

@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: demoparser/shared
+title: Demo 解析核心共享基础设施
+scope:
+    - crates/demoparser/src/lib.rs
+    - crates/demoparser/src/maps.rs
+    - crates/demoparser/src/entity_handle.rs
+source_files: []
+depends_on: []
+related_to:
+    - path: demoparser/first_pass
+      reason: 第一遍与第二遍通过 entity_handle.rs、maps.rs 等共享原语编解码实体句柄、地图常量及位图标志。
+kk_module_id: 4a7a9525-4d6c-4dc7-927e-e8b55fb9e8e1
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 7b582f15-9ce0-4e33-8b8e-d5dd017d7a8b
+        title: Demo 解析核心共享基础设施
+    coding_conventions:
+        id: de7e95a8-26cb-46d6-a05e-a5b55c40319a
+        title: Demo 解析核心共享基础设施
+    overview:
+        id: 2562838e-ceba-4257-8f79-14860c5e93dc
+        title: Demo 解析核心共享基础设施
+    tech_stack:
+        id: 4dca1284-02d0-4b5f-8ea8-d7c9becf5dd3
+        title: Demo 解析核心共享基础设施

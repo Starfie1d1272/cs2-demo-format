@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: demoparser/first_pass
+title: Demo First-Pass Parser (CS2 .dem 帧级解析)
+scope:
+    - crates/demoparser/src/first_pass/
+source_files: []
+depends_on: []
+related_to:
+    - path: demoparser/second_pass
+      reason: 第一遍解析器产出的 FirstPassOutput（发送表、字符串表、属性路径查询结果）被第二遍解析器直接消费作为解包 netmessages 的输入。
+kk_module_id: 8f681630-5f63-443e-aebb-1b8cc6b7c112
+kk_cards:
+    architecture_design:
+        id: a61441bf-92d1-40f0-a9ae-14c9b6d5b4a8
+        title: Demo First-Pass Parser (CS2 .dem 帧级解析)
+    coding_conventions:
+        id: ce673f0d-0e96-43f3-93bf-ee54de448006
+        title: Demo First-Pass Parser (CS2 .dem 帧级解析)
+    overview:
+        id: a69e8ada-bf01-490a-b99d-39c8ba51fe00
+        title: Demo First-Pass Parser (CS2 .dem 帧级解析)
+    tech_stack:
+        id: 4b85c495-222c-426b-b9f2-b0acd648472a
+        title: Demo First-Pass Parser (CS2 .dem 帧级解析)
