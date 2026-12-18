@@ -43,7 +43,7 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - '.node-version'
-              - 'tsconfig.json'
+              - 'tsconfig*.json'
               - '.prettierrc.json'
               - '.github/workflows/ci.yml'
             rust:
@@ -84,9 +84,45 @@ jobs:
 
       - run: pnpm typecheck
 
+      - run: pnpm build
+
       - run: pnpm validate:fixtures
 
       - run: pnpm test:parser
+
+      - name: Smoke packed npm consumer (ESM + strict NodeNext .d.ts)
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          pnpm pack --pack-destination "$tmp"
+          tgz="$(ls "$tmp"/*.tgz)"
+          mkdir -p "$tmp/consumer"
+          cd "$tmp/consumer"
+          cat > package.json <<'EOF'
+          {"private":true,"type":"module"}
+          EOF
+          npm install --no-audit --no-fund --ignore-scripts "$tgz" zod@^4.6.7 @types/node@^26.6.11
+          node --input-type=module -e "import assert from 'node:assert/strict'; import * as schemas from 'cs2-demo-format'; import * as parser from 'cs2-demo-format/parser'; assert.ok(schemas.manifestSchema); assert.ok(typeof parser.parseDemoPackage === 'function'); assert.ok(typeof parser.decodeTrackFrames === 'function');"
+          cat > tsconfig.json <<'EOF'
+          {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-schemas.ts"]}
+          EOF
+          cat > check-schemas.ts <<'EOF'
+          import type { Manifest, Replay, PlayerRow } from 'cs2-demo-format';
+          import { manifestSchema } from 'cs2-demo-format';
+          export type _Check = [Manifest, Replay, PlayerRow];
+          export { manifestSchema };
+          EOF
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
+          cat > tsconfig.parser.json <<'EOF'
+          {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":["node"],"skipLibCheck":false},"include":["check-parser.ts"]}
+          EOF
+          cat > check-parser.ts <<'EOF'
+          import { parseDemoPackage, decodeTrackFrames, type ParsedDemoPackage } from 'cs2-demo-format/parser';
+          export type _Check = [ParsedDemoPackage];
+          export { parseDemoPackage, decodeTrackFrames };
+          EOF
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.parser.json
 
   rust:
     name: rust / lint & test

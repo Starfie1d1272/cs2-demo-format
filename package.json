@@ -6,11 +6,12 @@
     "type": "git",
     "url": "git+https://github.com/Starfie1d1272/cs2-demo-format.git"
   },
-  "main": "schemas/index.ts",
-  "types": "schemas/index.ts",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/schemas/index.js",
+  "types": "./dist/schemas/index.d.ts",
   "files": [
-    "schemas/",
-    "parser/",
+    "dist/",
     "spec/",
     "docs/",
     "README.md",
@@ -18,10 +19,20 @@
     "CHANGELOG.md"
   ],
   "exports": {
-    ".": "./schemas/index.ts",
-    "./parser": "./parser/index.ts"
+    ".": {
+      "types": "./dist/schemas/index.d.ts",
+      "import": "./dist/schemas/index.js",
+      "default": "./dist/schemas/index.js"
+    },
+    "./parser": {
+      "types": "./dist/parser/index.d.ts",
+      "import": "./dist/parser/index.js",
+      "default": "./dist/parser/index.js"
+    }
   },
   "scripts": {
+    "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\" && tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "check:versions": "tsx scripts/check-versions.ts",
     "test:parser": "tsx scripts/test-parser.ts",
