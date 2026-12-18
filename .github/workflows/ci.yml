@@ -102,10 +102,10 @@ jobs:
           cat > package.json <<'EOF'
           {"private":true,"type":"module"}
           EOF
-          npm install --no-audit --no-fund --ignore-scripts "$tgz" zod@^4.6.7 @types/node@^26.6.11
+          npm install --no-audit --no-fund --ignore-scripts "$tgz" zod@^4.6.7
           node --input-type=module -e "import assert from 'node:assert/strict'; import * as schemas from 'cs2-demo-format'; import * as parser from 'cs2-demo-format/parser'; assert.ok(schemas.manifestSchema); assert.ok(typeof parser.parseDemoPackage === 'function'); assert.ok(typeof parser.decodeTrackFrames === 'function');"
           cat > tsconfig.json <<'EOF'
-          {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-schemas.ts"]}
+          {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-schemas.ts","check-parser.ts"]}
           EOF
           cat > check-schemas.ts <<'EOF'
           import type { Manifest, Replay, PlayerRow } from 'cs2-demo-format';
@@ -113,16 +113,12 @@ jobs:
           export type _Check = [Manifest, Replay, PlayerRow];
           export { manifestSchema };
           EOF
-          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
-          cat > tsconfig.parser.json <<'EOF'
-          {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":["node"],"skipLibCheck":false},"include":["check-parser.ts"]}
-          EOF
           cat > check-parser.ts <<'EOF'
           import { parseDemoPackage, decodeTrackFrames, type ParsedDemoPackage } from 'cs2-demo-format/parser';
           export type _Check = [ParsedDemoPackage];
           export { parseDemoPackage, decodeTrackFrames };
           EOF
-          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.parser.json
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 
   rust:
     name: rust / lint & test
