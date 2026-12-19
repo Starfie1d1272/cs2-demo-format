@@ -131,7 +131,18 @@ demo 的耗时、输出大小、压缩级别、吞吐和阶段 timings。默认 
 
 ## 快速开始：消费导出包
 
-TypeScript consumer 可以使用内置严格 parser：
+根入口（`cs2-demo-format`）导出编译后的 ESM Zod schema、类型与纯解码工具，
+peer 依赖仅包含 `zod`（不会安装任何 ZIP 库）。
+
+自 `v6.0.0` 起，`jszip` 改为可选 peer 依赖；使用 `cs2-demo-format/parser`
+子入口的消费方需要显式安装 `jszip`：
+
+```bash
+npm install cs2-demo-format zod jszip
+```
+
+TypeScript consumer 可以使用内置严格 parser（支持 `Uint8Array`，含 Node.js
+`Buffer`，以及 `ArrayBuffer`）：
 
 ```ts
 import { parseDemoPackage, decodeDelta } from "cs2-demo-format/parser";
