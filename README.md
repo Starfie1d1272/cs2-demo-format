@@ -67,6 +67,12 @@ For every field and calculation rule, see
 
 ## Release Highlights
 
+- **v6.0.0 ships compiled ESM + `.d.ts` and makes `jszip` an optional peer.**
+  The root entry requires only `zod` (no ZIP dependency installed); consumers of
+  `cs2-demo-format/parser` must explicitly install `jszip` and may pass
+  `Uint8Array` (including `Buffer`) or `ArrayBuffer` without `@types/node`.
+  The wire format stays `cs2-demo-format/3.1`; `cs2df` version advances in lockstep
+  with no Rust or schema behavior changes.
 - **v5.0.2 assigns pistol-round team economy by round result.** Both teams are
   `pistol` in R1/R13; a pistol-round winner is `full` in R2/R14 even when player
   economy samples are missing.

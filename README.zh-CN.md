@@ -62,6 +62,11 @@ match.zip
 
 ## 版本亮点
 
+- **v6.0.0 发布标准编译 ESM + `.d.ts`，并将 `jszip` 改为可选 peer 依赖。**
+  根入口仅依赖 `zod`（不再安装 ZIP 库）；使用 `cs2-demo-format/parser` 的消费方需
+  显式安装 `jszip`，入参支持 `Uint8Array`（含 `Buffer`）或 `ArrayBuffer` 且无需
+  `@types/node`。ZIP 线级格式保持 `cs2-demo-format/3.1`；`cs2df` 仅随仓规同步版本号，
+  无 Rust 导出行为变更。
 - **v5.0.2 按回合结果确定手枪局队伍经济。** R1/R13 双方均为 `pistol`；
   手枪局胜方在 R2/R14 固定为 `full`，即使缺少选手经济采样也能确定分类。
 - **v5.0.1 统一敌方击杀统计和残局口径。**
