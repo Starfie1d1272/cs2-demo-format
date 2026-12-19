@@ -43,7 +43,7 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - '.node-version'
-              - 'tsconfig.json'
+              - 'tsconfig*.json'
               - '.prettierrc.json'
               - '.github/workflows/ci.yml'
             rust:
@@ -84,9 +84,77 @@ jobs:
 
       - run: pnpm typecheck
 
+      - run: pnpm build
+
       - run: pnpm validate:fixtures
 
       - run: pnpm test:parser
+
+      - name: Smoke packed npm consumers (schema without JSZip + parser with JSZip)
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          pnpm pack --pack-destination "$tmp"
+          tgz="$(ls "$tmp"/*.tgz)"
+
+          # 1. Schema consumer: no jszip, no @types/node
+          mkdir -p "$tmp/schema-consumer"
+          cd "$tmp/schema-consumer"
+          printf '{"private":true,"type":"module"}\n' > package.json
+          npm install --no-audit --no-fund --ignore-scripts "$tgz" zod@^4.6.7
+          node --input-type=module -e "
+          import assert from 'node:assert/strict';
+          import { existsSync, readFileSync } from 'node:fs';
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          assert.ok(!existsSync('node_modules/jszip'), 'schema consumer must not install jszip');
+          assert.ok(!Object.keys(lock.packages).some((p) => p.split('node_modules/').at(-1) === 'jszip'), 'lockfile must not include jszip');
+          const schemas = await import('cs2-demo-format');
+          assert.ok(schemas.manifestSchema);
+          assert.equal(typeof schemas.decodeDelta, 'function');
+          "
+          cat > tsconfig.json <<'EOF'
+          {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-schemas.ts"]}
+          EOF
+          cat > check-schemas.ts <<'EOF'
+          import type { Manifest, Replay, PlayerRow } from 'cs2-demo-format';
+          import { manifestSchema, decodeDelta } from 'cs2-demo-format';
+          export type _Check = [Manifest, Replay, PlayerRow];
+          export { manifestSchema, decodeDelta };
+          EOF
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
+
+          # 2. Parser consumer: explicit jszip, no @types/node, real v3-mid parse
+          mkdir -p "$tmp/parser-consumer"
+          cd "$tmp/parser-consumer"
+          printf '{"private":true,"type":"module"}\n' > package.json
+          npm install --no-audit --no-fund --ignore-scripts "$tgz" zod@^4.6.7 jszip@^3.10.2
+          node --input-type=module -e "
+          import assert from 'node:assert/strict';
+          import { readFileSync, readdirSync } from 'node:fs';
+          import { join } from 'node:path';
+          import JSZip from 'jszip';
+          import * as parser from 'cs2-demo-format/parser';
+          const dir = join(process.env.GITHUB_WORKSPACE, 'fixtures/v3-mid');
+          const zip = new JSZip();
+          for (const name of readdirSync(dir)) if (name.endsWith('.json')) zip.file(name, readFileSync(join(dir, name), 'utf-8'));
+          const buf = await zip.generateAsync({ type: 'nodebuffer' });
+          const u8 = new Uint8Array(buf);
+          const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+          const [pBuf, pU8, pAb] = await Promise.all([parser.parseDemoPackage(buf), parser.parseDemoPackage(u8), parser.parseDemoPackage(ab)]);
+          assert.equal(pBuf.files.rounds.length, 21);
+          assert.deepEqual(pBuf, pU8);
+          assert.deepEqual(pBuf, pAb);
+          "
+          cat > tsconfig.json <<'EOF'
+          {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-parser.ts"]}
+          EOF
+          cat > check-parser.ts <<'EOF'
+          import { parseDemoPackage, decodeTrackFrames, type ParsedDemoPackage } from 'cs2-demo-format/parser';
+          export type _Check = [ParsedDemoPackage];
+          export { parseDemoPackage, decodeTrackFrames };
+          EOF
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 
   rust:
     name: rust / lint & test

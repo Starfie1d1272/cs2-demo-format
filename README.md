@@ -144,7 +144,19 @@ than export time.
 
 ## Quick Start: Consume a Package
 
-TypeScript consumers can use the bundled strict parser:
+The root entry (`cs2-demo-format`) exports compiled ESM Zod schemas, types, and
+pure decoders with only `zod` as a peer dependency (no ZIP dependency is
+installed).
+
+Starting in `v6.0.0`, `jszip` is an optional peer dependency: consumers using
+the `cs2-demo-format/parser` subpath must explicitly install `jszip`:
+
+```bash
+npm install cs2-demo-format zod jszip
+```
+
+TypeScript consumers can use the bundled strict parser (accepts `Uint8Array`,
+including Node.js `Buffer`, or `ArrayBuffer`):
 
 ```ts
 import { parseDemoPackage, decodeDelta } from "cs2-demo-format/parser";

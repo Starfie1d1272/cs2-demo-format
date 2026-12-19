@@ -184,10 +184,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      jszip:
-        specifier: ^3.10.2
-        version: 3.10.2
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.6.9
@@ -198,6 +194,9 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
+      jszip:
+        specifier: ^3.10.2
+        version: 3.10.2
       node:
         specifier: runtime:26.x
         version: runtime:26.14.0

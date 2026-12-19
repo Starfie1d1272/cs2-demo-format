@@ -151,10 +151,12 @@ const CONSUMER_SCHEMAS_BY_KEY: Record<string, z.ZodTypeAny> = Object.fromEntries
  * Forward-compatible across `cs2-demo-format/3.x`: unknown optional fields
  * and unregistered optional manifest file keys are tolerated without error.
  *
- * @param buffer  ZIP file contents as Buffer or ArrayBuffer.
+ * @param buffer  ZIP file contents as Uint8Array (including Node.js Buffer) or ArrayBuffer.
  * @throws        If the ZIP is malformed, missing required files, or fails schema validation.
  */
-export async function parseDemoPackage(buffer: Buffer | ArrayBuffer): Promise<ParsedDemoPackage> {
+export async function parseDemoPackage(
+  buffer: Uint8Array | ArrayBuffer,
+): Promise<ParsedDemoPackage> {
   const zip = await JSZip.loadAsync(buffer);
 
   const manifestFile = zip.file('manifest.json');

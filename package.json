@@ -6,11 +6,12 @@
     "type": "git",
     "url": "git+https://github.com/Starfie1d1272/cs2-demo-format.git"
   },
-  "main": "schemas/index.ts",
-  "types": "schemas/index.ts",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/schemas/index.js",
+  "types": "./dist/schemas/index.d.ts",
   "files": [
-    "schemas/",
-    "parser/",
+    "dist/",
     "spec/",
     "docs/",
     "README.md",
@@ -18,10 +19,20 @@
     "CHANGELOG.md"
   ],
   "exports": {
-    ".": "./schemas/index.ts",
-    "./parser": "./parser/index.ts"
+    ".": {
+      "types": "./dist/schemas/index.d.ts",
+      "import": "./dist/schemas/index.js",
+      "default": "./dist/schemas/index.js"
+    },
+    "./parser": {
+      "types": "./dist/parser/index.d.ts",
+      "import": "./dist/parser/index.js",
+      "default": "./dist/parser/index.js"
+    }
   },
   "scripts": {
+    "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\" && tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "check:versions": "tsx scripts/check-versions.ts",
     "test:parser": "tsx scripts/test-parser.ts",
@@ -39,20 +50,24 @@
   ],
   "packageManager": "pnpm@12.25.1",
   "license": "MIT",
-  "dependencies": {
-    "jszip": "^3.10.2"
-  },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@changesets/cli": "^3.1.0",
     "@types/node": "^26.6.11",
+    "jszip": "^3.10.2",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
+    "jszip": "^3.10.2",
     "zod": ">=4.6.6 <5"
+  },
+  "peerDependenciesMeta": {
+    "jszip": {
+      "optional": true
+    }
   },
   "devEngines": {
     "runtime": {
