@@ -3,6 +3,18 @@
 All notable changes to cs2-demo-format are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semver](https://semver.org/)
 
+## 6.0.0 — 2026-12-19
+
+### Breaking Changes
+
+- **npm 包切换为标准编译 ESM + `.d.ts` 产物**：`main`、`types` 与 `exports` 改为指向 `dist/schemas/index.{js,d.ts}` 与 `dist/parser/index.{js,d.ts}`，发布包不再包含原始 `.ts` 源码。
+- **`jszip` 改为可选 peer 依赖**：根入口（`cs2-demo-format`）仅需 `zod`，不再随包安装 `jszip` 及其传递依赖。使用 `cs2-demo-format/parser` 子入口的消费方需显式安装 `jszip@^3.10.2`（若仅需 `decodeDelta`，建议改为从根入口 `cs2-demo-format` 导入）。
+
+### Changed
+
+- `cs2-demo-format/parser` 的 `parseDemoPackage` 入参类型放宽为 `Uint8Array | ArrayBuffer`（Node.js `Buffer` 仍可作为 `Uint8Array` 传入），消除消费方对 `@types/node` 的类型依赖。
+- `crates/cs2df` 版本按仓库一致性校验同步至 `6.0.0`，**ZIP 线级格式保持 `cs2-demo-format/3.1`，无 Rust 导出器或 schema 语义变化**。
+
 ## 5.0.2 — 2026-12-08
 
 ### Fixed
