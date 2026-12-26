@@ -22,7 +22,7 @@ use crate::parse::{parse_demo, ParseOptions, ProgressFn, RawDemo};
 use crate::rounds::build_rounds;
 use crate::streams::{build_duels, build_replay, build_shots};
 
-pub const SCHEMA_VERSION: &str = "cs2-demo-format/3.1";
+pub const SCHEMA_VERSION: &str = "cs2-demo-format/3.2";
 pub const EXPORTER_NAME: &str = "cs2df";
 pub const EXPORTER_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PARSER_NAME: &str = "demoparser";
@@ -40,6 +40,27 @@ pub struct ToolVersion {
 pub struct DemoRef {
     pub hash: Option<String>,
     pub source_file_name: Option<String>,
+    pub game_build: Option<u64>,
+    pub header_build_number: Option<i32>,
+    pub patch_version: Option<i32>,
+}
+
+impl DemoRef {
+    pub fn from_header(
+        path: &Path,
+        hash: Option<String>,
+        header: &HashMap<String, String>,
+    ) -> Self {
+        let positive = |key: &str| header.get(key)?.parse::<i32>().ok().filter(|&n| n > 0);
+        Self {
+            hash,
+            source_file_name: path.file_name().map(|s| s.to_string_lossy().into_owned()),
+            // The header exposes engine/protocol numbers, not a Steam public build ID.
+            game_build: None,
+            header_build_number: positive("build_num"),
+            patch_version: positive("patch_version"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -376,12 +397,7 @@ where
             name: PARSER_NAME.to_string(),
             version: PARSER_VERSION.to_string(),
         },
-        demo: DemoRef {
-            hash: demo_hash,
-            source_file_name: dem_path
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned()),
-        },
+        demo: DemoRef::from_header(dem_path, demo_hash, &raw.header),
         map_name,
         tickrate,
         exported_at: Utc::now().to_rfc3339(),

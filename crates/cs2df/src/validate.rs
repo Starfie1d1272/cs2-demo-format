@@ -155,7 +155,7 @@ pub fn validate_zip(zip_path: &Path, spec_dir: Option<&Path>, strict: bool) -> R
         .unwrap_or("");
     if !matches!(
         schema_version,
-        "cs2-demo-format/3.0" | "cs2-demo-format/3.1"
+        "cs2-demo-format/3.0" | "cs2-demo-format/3.1" | "cs2-demo-format/3.2"
     ) {
         push_err(
             &mut errors,

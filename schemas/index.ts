@@ -1,11 +1,11 @@
 /**
- * cs2-demo-format — Canonical Zod Schemas (v6.0.0)
+ * cs2-demo-format — Canonical Zod Schemas (v6.1.0)
  *
  * Strict export contract for CS2 demo ZIP packages.
  * `schemas/index.ts` is the single source of truth; JSON Schema files in
  * `spec/` are generated from these definitions.
  *
- * Schema version string: "cs2-demo-format/3.1" (validates 3.0 and 3.1).
+ * Schema version string: "cs2-demo-format/3.2" (validates 3.0, 3.1 and 3.2).
  *
  * ── v3 core conventions ──────────────────────────────────────────────────────
  *
@@ -116,7 +116,7 @@ const dictIndexArray = z.array(z.number().int().min(-1));
 
 export const manifestSchema = z
   .object({
-    schemaVersion: z.enum(['cs2-demo-format/3.0', 'cs2-demo-format/3.1']),
+    schemaVersion: z.enum(['cs2-demo-format/3.0', 'cs2-demo-format/3.1', 'cs2-demo-format/3.2']),
     exporter: z
       .object({
         name: z.string().min(1),
@@ -136,6 +136,12 @@ export const manifestSchema = z
           .regex(/^[a-fA-F0-9]{64}$/)
           .nullable(),
         sourceFileName: nullableString,
+        /** Steam public build ID. Never inferred from the demo protocol. */
+        gameBuild: positiveInt.nullable().optional(),
+        /** CDemoFileHeader.build_num (tag 13), independent of Steam build IDs. */
+        headerBuildNumber: positiveInt.nullable().optional(),
+        /** Raw CDemoFileHeader.patch_version (tag 2), not a dotted release version. */
+        patchVersion: positiveInt.nullable().optional(),
       })
       .strict(),
     mapName: z.string().min(1),
