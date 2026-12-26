@@ -9,12 +9,12 @@ pnpm typecheck              # tsc --noEmit — covers schemas/, parser/, scripts
 pnpm check:versions         # ensure package.json, crates/cs2df/Cargo.toml, and schemas/index.ts agree
 pnpm gen:schema             # regenerate spec/*.schema.json from Zod schemas
 pnpm validate:fixtures      # strict v3 fixture validation; legacy fixtures skipped
-pnpm test:parser            # verify 3.0, 3.1, and 3.x forward-compatible TS parsing
+pnpm test:parser            # verify 3.0, 3.1, 3.2, and 3.x forward-compatible TS parsing
 
 cargo test --workspace      # run Rust tests (cs2df + demoparser)
 cargo build --release -p cs2df
-./target/release/cs2df export <dem>       # export a .dem to v3.1 ZIP
-./target/release/cs2df validate <zip>     # validate any 3.0 / 3.1 ZIP
+./target/release/cs2df export <dem>       # export a .dem to v3.2 ZIP
+./target/release/cs2df validate <zip>     # validate any 3.0 / 3.1 / 3.2 ZIP
 ```
 
 ## Architecture
@@ -43,7 +43,7 @@ Qoder's `/knowledge` command and are protected from regeneration.
 ## v3 Contract
 
 - Current package version: tracked in `package.json`, `crates/cs2df/Cargo.toml`, and `schemas/index.ts` header (verified via `pnpm check:versions`).
-- Current manifest version: `schemaVersion: "cs2-demo-format/3.1"` (validators accept `3.0` and `3.1`; TS consumer accepts `3.x`).
+- Current manifest version: `schemaVersion: "cs2-demo-format/3.2"` (validators accept `3.0`, `3.1` and `3.2`; TS consumer accepts `3.x`).
 - Player references: `playerIndex` (zero-based index into players.json) replaces
   `steamId64` in all event/aggregate files. steamId64 appears only in players.json.
 - Team/side fields removed from event rows: derived from `players[playerIndex].teamKey`

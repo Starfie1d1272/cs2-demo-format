@@ -20,7 +20,7 @@
 - **Zod schema + TypeScript 类型**：供 JS/TS consumer 使用。
 - **生成的 JSON Schema**：供 Python、Go、Rust 等非 TS 工具使用。
 - **严格 parser 和 validator**：坏包应明确失败，而不是静默进入分析链路。
-- **参考 Python exporter**：`cs2df` 可把 `.dem` 导出成 v3 ZIP。
+- **参考 Rust exporter**：`cs2df` 可把 `.dem` 导出成 v3 ZIP。
 - **真实 v3 fixture**：不导出 demo 也能直接查看格式样例。
 
 合同本身位于 [`schemas/index.ts`](./schemas/index.ts) 和生成的
@@ -62,6 +62,9 @@ match.zip
 
 ## 版本亮点
 
+- **v6.1.0 支持按需读取与 3.2 文件头证据。** `manifest.demo.headerBuildNumber` 和
+  `patchVersion` 是 Demo 原始整数。没有独立 Steam 发行证据时，`gameBuild` 为
+  `null`。使用严格枚举的应用应先升级读取器，再切换导出器。
 - **v6.0.0 发布标准编译 ESM + `.d.ts`，并将 `jszip` 改为可选 peer 依赖。**
   根入口仅依赖 `zod`（不再安装 ZIP 库）；使用 `cs2-demo-format/parser` 的消费方需
   显式安装 `jszip`，入参支持 `Uint8Array`（含 `Buffer`）或 `ArrayBuffer` 且无需
@@ -119,7 +122,7 @@ cs2df export match-p1.dem match-p2.dem
 # Research 导出：额外包含满 tick duels.json
 cs2df export match.dem --research
 
-# 校验任意 3.0 / 3.1 导出包
+# 校验任意 3.0 / 3.1 / 3.2 导出包
 cs2df validate match.zip --strict
 ```
 
@@ -150,19 +153,25 @@ TypeScript consumer 可以使用内置严格 parser（支持 `Uint8Array`，含 
 `Buffer`，以及 `ArrayBuffer`）：
 
 ```ts
-import { parseDemoPackage, decodeDelta } from "cs2-demo-format/parser";
+import { openDemoPackage, decodeReplayTrack } from "cs2-demo-format/parser";
 import { readFileSync } from "node:fs";
 
-const pkg = await parseDemoPackage(readFileSync("match.zip"));
+const pkg = await openDemoPackage(readFileSync("match.zip"));
+const players = await pkg.read("players");
+console.log(pkg.manifest.schemaVersion, pkg.status("replay"));
 
-console.log(pkg.manifest.schemaVersion);
-console.log(pkg.files.match.mapName);
-console.log(pkg.files.players[pkg.files.playerStats[0].playerIndex].name);
-
-const firstReplayRound = pkg.files.replay?.rounds[0];
-const firstPlayerTrack = firstReplayRound?.players[0];
-const decodedX = firstPlayerTrack ? decodeDelta(firstPlayerTrack.x) : [];
+const replay = await pkg.read("replay");
+const track = replay?.rounds[0]?.players[0];
+if (replay && track) {
+  const view = decodeReplayTrack(track, replay, players);
+  console.log(view.player.name, view.x[0], view.weapon[0]);
+}
 ```
+
+`parseDemoPackage(bytes)` 等价于 `(await openDemoPackage(bytes)).readAll()`。
+只处理 JSON 时可从 `cs2-demo-format/consumer` 导入 `consumerManifestSchema`、
+`parseDemoFile` 和轨迹解码函数，无需安装 JSZip。状态、错误阶段和单位见
+[字段合同](./docs/field-contract.md)。
 
 非 TypeScript consumer 使用 [`spec/`](./spec/) 中的 JSON Schema；它们由同一份
 canonical Zod schema 生成。
@@ -191,7 +200,7 @@ cat fixtures/v3-mid/match.json
 
 合法 v3 包保证：
 
-- `schemaVersion` 为 `"cs2-demo-format/3.1"`（兼容历史 `"cs2-demo-format/3.0"`；TS 消费端兼容 `3.x`）。
+- 导出版本为 `cs2-demo-format/3.2`，严格校验器兼容 3.0、3.1、3.2，TS 读取器接受 3.x 的可选扩展。
 - `players.json` 行序是规范；行号即 `playerIndex`。
 - `roundNumber` 从 `1` 开始，只覆盖正式回合。
 - 事件里的 `roundNumber` 必须存在于 `rounds.json`。

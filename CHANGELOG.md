@@ -3,6 +3,16 @@
 All notable changes to cs2-demo-format are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semver](https://semver.org/)
 
+## 6.1.0 — 2026-12-26
+
+- `cs2df` emits wire 3.2 with nullable demo header build and patch integers.
+  Steam `gameBuild` stays unknown without verified evidence. Upgrade strict
+  readers before enabling the new exporter. Existing 3.0/3.1 inputs remain valid.
+- `openDemoPackage` reads only selected streams. The full parser uses the same
+  validation and rejects misaligned columns and invalid dictionary references.
+- `cs2-demo-format/consumer` exposes ZIP-free validation and column decoders for
+  replay, duels, projectiles and shots. Validated frame arrays are shared.
+
 ## 6.0.0 — 2026-12-19
 
 ### Breaking Changes

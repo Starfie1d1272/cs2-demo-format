@@ -4,7 +4,7 @@
 Machine validation 由 `spec/*.schema.json` (生成自 `schemas/index.ts`) 承担。
 README 只作为上手入口；字段级语义、派生指标和 producer 要求以本文档为准。
 
-Schema versions: `cs2-demo-format/3.0` / `cs2-demo-format/3.1`
+Schema versions: `cs2-demo-format/3.0` / `cs2-demo-format/3.1` / `cs2-demo-format/3.2`
 
 ---
 
@@ -44,7 +44,7 @@ encoded[i] = value[i] − value[i−1]   (i > 0)
 
 ### NaN / Infinity
 
-禁止在任何 JSON 值中出现。必须转为 `null` 或合法 sentinel。
+禁止裸写非有限数值。合法 JSON 字符串（如玩家名 `"NaN"`）原样保留。
 
 ---
 
@@ -52,11 +52,14 @@ encoded[i] = value[i] − value[i−1]   (i > 0)
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `schemaVersion` | `"cs2-demo-format/3.0"` 或 `"cs2-demo-format/3.1"` | |
+| `schemaVersion` | `"cs2-demo-format/3.0"` 、`"cs2-demo-format/3.1"` 或 `"cs2-demo-format/3.2"` | |
 | `exporter.name` / `exporter.version` | string | 导出工具标识 |
 | `parser.name` / `parser.version` | string | 底层 demo parser |
 | `demo.hash` | string(64 hex) 或 null | 源 .dem 的 SHA-256 |
 | `demo.sourceFileName` | string 或 null | 源 .dem 文件名 |
+| `demo.headerBuildNumber` | 正整数或 null（可选，3.2+） | `CDemoFileHeader.build_num`，protobuf tag 13 |
+| `demo.patchVersion` | 正整数或 null（可选，3.2+） | `CDemoFileHeader.patch_version`，tag 2，保留原始整数 |
+| `demo.gameBuild` | 正整数或 null（可选，3.2+） | 仅限已验证的 Steam public build ID |
 | `mapName` | string | 地图名 |
 | `tickrate` | integer ≥ 1 | |
 | `exportedAt` | ISO-8601 string (UTC) | |
@@ -67,6 +70,40 @@ Required keys: `match`, `players`, `rounds`, `playerStats`, `playerEconomies`,
 Optional: `shots`, `replay`, `duels`, `weapons`（3.1+）。
 
 ---
+
+### 版本证据与选择性读取
+
+旧包允许省略上述三个版本字段。cs2df 6.1 输出全部三项，缺失、非正数或分段
+GOTV 各段不一致的值按字段置 `null`。Demo 头不提供 Steam public build ID，
+所以当前导出器的 `gameBuild` 始终为 `null`。不得用原始数字、文件时间、
+`steam.inf` 的 ClientVersion、点分 PatchVersion 或 SourceRevision 代填。
+例如实测同为 `patch_version=14138` 的 Demo 分别带有 `build_num=10679`
+和 `10680`。下游仅凭这两个整数不能声称精确命中 Steam 快照。
+
+`openDemoPackage` 先校验 manifest 与必需文件的目录项。只对请求的已知流
+执行解压、JSON 解析和结构校验。允许 3.x 增加可选字段与文件，不放宽已有
+枚举、必需字段或列长限制。重复读取共享同一结果，消费者应视为只读。
+`readAll()` 依次读取全部已声明的已知流，包含可选流，任一失败均抛错。
+
+| `status(key)` | `read(key)` 行为 |
+|---|---|
+| `missing` | 未声明的可选流返回 `undefined`。声明后缺文件则抛错。必需流缺失在打开时已报错 |
+| `unloaded` | 首次请求开始解压，并发请求复用这次读取 |
+| `loaded` | 已校验并缓存，包括合法的空事件数组 `[]` |
+| `failed` | 返回相同的失败，其他流仍可单独读取 |
+
+`DemoReadError.key` 指示文件键，`phase` 区分 `missing`、`read`、`parse`、
+`validate`。容器无法打开时直接抛出 JSZip 错误。错误原因可能含原始输入，
+记录诊断前应脱敏。未读流没有通过内容校验。跨文件一致性仍由 Rust
+`cs2df validate --strict` 负责。
+
+`cs2-demo-format/consumer` 复用相同的 manifest 和单文件校验，不引入 JSZip。
+`decodeReplayTrack`、`decodeDuelTrack`、`decodeShotTrack` 和 `decodeProjectile`
+将位置、角度和相应 delta 列还原，解析玩家引用和字典（-1 为 null）。
+`decodeTrackColumns` 可单独供回合和窗口缓存使用，flash 保持十分之一秒；
+旧的 `decodeTrackFrames` 返回秒。开枪精度惩罚解码时除以 1000。
+按帧调用 `decodeReplayFlags` 或 `decodePosture`，后者在战斗姿态列缺失时
+返回 null。3.0 回放高位没有观测保证，零位不能作为姿态的独立证据。
 
 ## match.json
 
@@ -270,7 +307,7 @@ v3 移除: `siteId`（per-map 实体索引，与 site 冗余）。
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `roundNumber` | integer ≥ 1 | |
-| `grenadeId` | string 或 null | entity-id + throwTick 复合 |
+| `grenadeId` | string 或 null | 实体 ID 与投掷 tick 的组合，缺投掷匹配时可退至引爆实体与生效 tick |
 | `throwTick` | integer ≥ 1 | 投出 tick |
 | `effectTick` | integer ≥ 1 | 生效/引爆 tick |
 | `destroyTick` | integer ≥ 1 或 null | 效果结束 tick（烟/火） |
@@ -281,6 +318,19 @@ v3 移除: `siteId`（per-map 实体索引，与 site 冗余）。
 | `firePoints` | vec3[]（可选，3.1+） | 该燃烧弹整个生命周期内曾被观测到处于燃烧状态（`m_bFireIsBurning == true`）的去重整数世界坐标集合 |
 
 ---
+
+### 回放消费边界（v5 起）
+
+- `grenadeId` 可空，实体可复用。已导出的效果行要求可解析的 `throwerIndex`。
+  `replay.rounds[].projectiles[]` 只有飞行段、可空投掷者、类型及时间网格，
+  无共享的 grenadeId。多枚同类道具并发时不能按类型或数组顺序强行关联。
+- 烟雾 `destroyTick` 来自同回合、同实体、生效后且在事件结束前的首个
+  smoke expire 事件。缺失为 null，不承诺还原临时驱散区域或准确的提前消散原因。
+- 火焰 `firePoints` 为整段观测并集，不能作为逐 tick 的燃烧轮廓。省略和
+  空数组均不能证明没有火。旧包可仅有 `effectPosition`。
+- `shots` 可选，提供按玩家编码的开枪采样；`damages` 和 `bombs` 必需，
+  分别记录伤害和炸弹事件。开枪与伤害不保证一一对应，爆破按事件类型读取。
+- 胜手枪局后下一回合的 `full` 分类属于导出器统计约定，本次保持原口径。
 
 ## clutches.json
 

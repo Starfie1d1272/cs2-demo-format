@@ -22,7 +22,7 @@ This repository defines that shared shape:
 - **Zod schemas and TypeScript types** for JavaScript/TypeScript consumers.
 - **Generated JSON Schema** for Python, Go, Rust, and other tools.
 - **A strict parser and validators** so packages fail loudly when malformed.
-- **A reference Python exporter** (`cs2df`) that turns `.dem` files into v3 ZIPs.
+- **A reference Rust exporter** (`cs2df`) that turns `.dem` files into v3 ZIPs.
 - **A real v3 fixture** you can inspect without exporting a demo yourself.
 
 The contract lives in [`schemas/index.ts`](./schemas/index.ts) and the generated
@@ -67,6 +67,10 @@ For every field and calculation rule, see
 
 ## Release Highlights
 
+- **v6.1.0 adds selective reads and 3.2 header provenance.** The exporter records
+  raw demo integers in `manifest.demo.headerBuildNumber` and `patchVersion`.
+  `gameBuild` stays null without independent evidence of the Steam public build ID.
+  Upgrade strict readers before switching exporters.
 - **v6.0.0 ships compiled ESM + `.d.ts` and makes `jszip` an optional peer.**
   The root entry requires only `zod` (no ZIP dependency installed); consumers of
   `cs2-demo-format/parser` must explicitly install `jszip` and may pass
@@ -132,7 +136,7 @@ cs2df export match-p1.dem match-p2.dem
 # Research export: also includes full-tick duels.json windows
 cs2df export match.dem --research
 
-# Validate any 3.0 or 3.1 ZIP
+# Validate any 3.0, 3.1 or 3.2 ZIP
 cs2df validate match.zip --strict
 ```
 
@@ -165,19 +169,25 @@ TypeScript consumers can use the bundled strict parser (accepts `Uint8Array`,
 including Node.js `Buffer`, or `ArrayBuffer`):
 
 ```ts
-import { parseDemoPackage, decodeDelta } from "cs2-demo-format/parser";
+import { openDemoPackage, decodeReplayTrack } from "cs2-demo-format/parser";
 import { readFileSync } from "node:fs";
 
-const pkg = await parseDemoPackage(readFileSync("match.zip"));
+const pkg = await openDemoPackage(readFileSync("match.zip"));
+const players = await pkg.read("players");
+console.log(pkg.manifest.schemaVersion, pkg.status("replay"));
 
-console.log(pkg.manifest.schemaVersion);
-console.log(pkg.files.match.mapName);
-console.log(pkg.files.players[pkg.files.playerStats[0].playerIndex].name);
-
-const firstReplayRound = pkg.files.replay?.rounds[0];
-const firstPlayerTrack = firstReplayRound?.players[0];
-const decodedX = firstPlayerTrack ? decodeDelta(firstPlayerTrack.x) : [];
+const replay = await pkg.read("replay");
+const track = replay?.rounds[0]?.players[0];
+if (replay && track) {
+  const view = decodeReplayTrack(track, replay, players);
+  console.log(view.player.name, view.x[0], view.weapon[0]);
+}
 ```
+
+`parseDemoPackage(bytes)` is equivalent to `(await openDemoPackage(bytes)).readAll()`.
+For plain JSON, import `consumerManifestSchema`, `parseDemoFile` and track decoders
+from `cs2-demo-format/consumer` without installing JSZip. See the
+[field contract](./docs/field-contract.md) for units, statuses and error phases.
 
 Non-TypeScript consumers should validate against [`spec/`](./spec/), which is
 generated from the same canonical Zod schemas.
@@ -207,7 +217,7 @@ which show the real shape and scale of a v3 export.
 
 A conformant v3 package guarantees:
 
-- `schemaVersion` is `"cs2-demo-format/3.1"` (or `"cs2-demo-format/3.0"` for legacy v3 exports; the TS consumer accepts `3.x`).
+- Exports use `cs2-demo-format/3.2`. Strict validators accept 3.0, 3.1 and 3.2. The TS reader tolerates additive optional fields and files in 3.x.
 - `players.json` row order is normative; that row index is `playerIndex`.
 - `roundNumber` starts at `1` and only covers formal rounds.
 - Event `roundNumber` values exist in `rounds.json`.
