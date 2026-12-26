@@ -1,6 +1,6 @@
 {
   "name": "cs2-demo-format",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "description": "Implementation-neutral CS2 demo export format with ZIP schemas, TypeScript types, and validators",
   "repository": {
     "type": "git",
@@ -28,6 +28,11 @@
       "types": "./dist/parser/index.d.ts",
       "import": "./dist/parser/index.js",
       "default": "./dist/parser/index.js"
+    },
+    "./consumer": {
+      "types": "./dist/schemas/consumer.d.ts",
+      "import": "./dist/schemas/consumer.js",
+      "default": "./dist/schemas/consumer.js"
     }
   },
   "scripts": {

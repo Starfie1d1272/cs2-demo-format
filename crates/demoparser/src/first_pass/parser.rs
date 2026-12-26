@@ -315,7 +315,13 @@ impl<'a> FirstPassParser<'a> {
         };
         self.header.insert("demo_file_stamp".to_string(), header.demo_file_stamp.to_string());
         self.header.insert("demo_version_guid".to_string(), header.demo_version_guid().to_string());
-        self.header.insert("patch_version".to_string(), header.patch_version().to_string());
+        for (key, value) in [("build_num", header.build_num), ("patch_version", header.patch_version)] {
+            if let Some(value) = value {
+                self.header.insert(key.to_string(), value.to_string());
+            } else {
+                self.header.remove(key);
+            }
+        }
         self.header.insert("server_name".to_string(), header.server_name().to_string());
         self.header.insert("client_name".to_string(), header.client_name().to_string());
         self.header.insert("map_name".to_string(), header.map_name().to_string());

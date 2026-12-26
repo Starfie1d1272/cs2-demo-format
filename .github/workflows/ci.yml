@@ -111,6 +111,9 @@ jobs:
           assert.ok(!Object.keys(lock.packages).some((p) => p.split('node_modules/').at(-1) === 'jszip'), 'lockfile must not include jszip');
           const schemas = await import('cs2-demo-format');
           assert.ok(schemas.manifestSchema);
+          const consumer = await import('cs2-demo-format/consumer');
+          assert.equal(typeof consumer.parseDemoFile, 'function');
+          assert.equal(typeof consumer.decodeReplayTrack, 'function');
           assert.equal(typeof schemas.decodeDelta, 'function');
           "
           cat > tsconfig.json <<'EOF'
@@ -121,6 +124,7 @@ jobs:
           import { manifestSchema, decodeDelta } from 'cs2-demo-format';
           export type _Check = [Manifest, Replay, PlayerRow];
           export { manifestSchema, decodeDelta };
+          export { parseDemoFile, decodeDuelTrack } from 'cs2-demo-format/consumer';
           EOF
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 
@@ -142,6 +146,9 @@ jobs:
           const u8 = new Uint8Array(buf);
           const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
           const [pBuf, pU8, pAb] = await Promise.all([parser.parseDemoPackage(buf), parser.parseDemoPackage(u8), parser.parseDemoPackage(ab)]);
+          const selected = await parser.openDemoPackage(ab);
+          assert.deepEqual(await selected.read('rounds'), pBuf.files.rounds);
+          assert.equal(selected.status('replay'), 'unloaded');
           assert.equal(pBuf.files.rounds.length, 21);
           assert.deepEqual(pBuf, pU8);
           assert.deepEqual(pBuf, pAb);
@@ -150,9 +157,9 @@ jobs:
           {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-parser.ts"]}
           EOF
           cat > check-parser.ts <<'EOF'
-          import { parseDemoPackage, decodeTrackFrames, type ParsedDemoPackage } from 'cs2-demo-format/parser';
+          import { parseDemoPackage, openDemoPackage, decodeTrackFrames, type ParsedDemoPackage } from 'cs2-demo-format/parser';
           export type _Check = [ParsedDemoPackage];
-          export { parseDemoPackage, decodeTrackFrames };
+          export { parseDemoPackage, openDemoPackage, decodeTrackFrames };
           EOF
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 

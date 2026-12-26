@@ -1096,3 +1096,39 @@ fn weapon_span_aggregator_and_round_clipping_rules() {
         (330, 335)
     );
 }
+
+#[test]
+fn demo_versions_preserve_independent_header_evidence() {
+    use cs2df::package::DemoRef;
+    let demo = |parts| {
+        let raw = merge_raw(parts).unwrap();
+        serde_json::to_value(DemoRef::from_header(
+            std::path::Path::new("example.dem"),
+            None,
+            &raw.header,
+        ))
+        .unwrap()
+    };
+    let part = |build: &str, patch: &str| {
+        let mut raw = empty_raw(64);
+        raw.header.insert("build_num".into(), build.into());
+        raw.header.insert("patch_version".into(), patch.into());
+        raw
+    };
+    let known = demo(vec![part("10680", "14138"), part("10680", "14138")]);
+    assert_eq!(known["headerBuildNumber"], 10680);
+    assert_eq!(known["patchVersion"], 14138);
+    assert_eq!(known.get("gameBuild"), Some(&serde_json::Value::Null));
+    let mixed = demo(vec![part("10679", "14138"), part("10680", "14138")]);
+    assert_eq!(mixed["patchVersion"], 14138);
+    assert!(mixed["headerBuildNumber"].is_null());
+    for missing in [
+        demo(vec![empty_raw(64)]),
+        demo(vec![part("0", "-1")]),
+        demo(vec![part("10680", "14138"), empty_raw(64)]),
+    ] {
+        for key in ["gameBuild", "headerBuildNumber", "patchVersion"] {
+            assert_eq!(missing.get(key), Some(&serde_json::Value::Null));
+        }
+    }
+}

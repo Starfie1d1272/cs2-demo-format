@@ -194,6 +194,12 @@ pub fn merge_raw(mut parts: Vec<RawDemo>) -> Result<RawDemo> {
     let mut freeze_tick_set: BTreeSet<i64> = merged.freeze_ticks.iter().copied().collect();
 
     for p in iter {
+        // Only report version facts shared by every GOTV part.
+        for key in ["build_num", "patch_version"] {
+            if merged.header.get(key) != p.header.get(key) {
+                merged.header.remove(key);
+            }
+        }
         for (k, v) in p.timings {
             let entry = merged.timings.entry(k).or_insert(0.0);
             *entry = round_f64(*entry + v, 3);
