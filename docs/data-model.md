@@ -85,7 +85,7 @@ immutable. The model does not parse or clone them again.
 - `issues()` checks loaded streams for cross-stream references, duplicate
   identities, timeline/map/tickrate consistency and score/side contradictions.
   It does not revalidate columns or synthesize missing streams. If dependencies
-  are unloaded, their references are not asserted as invalid. 
+  are unloaded, their references are not asserted as invalid.
   `invalidOptionalPlayerReference` shares the optional stream reference traversal
   for consumers which must independently degrade invalid optional data.
 
