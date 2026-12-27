@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { createDemoModel, type DemoModel, type StreamStates } from '../schemas/model/index.js';
 import {
   consumerManifestSchema,
   demoFileKeys,
@@ -62,6 +63,7 @@ export interface OpenDemoPackage {
   status(key: DemoFileKey): 'missing' | 'unloaded' | 'loaded' | 'failed';
   read<K extends DemoFileKey>(key: K): Promise<DemoFiles[K]>;
   readAll(): Promise<ParsedDemoPackage>;
+  readModel(keys?: readonly DemoFileKey[]): Promise<DemoModel>;
 }
 
 /**
@@ -114,7 +116,22 @@ export async function openDemoPackage(buffer: Uint8Array | ArrayBuffer): Promise
     for (const key of entries.keys()) Object.assign(files, { [key]: await read(key) });
     return { manifest, files: files as DemoFiles };
   }
-  return { manifest, status, read, readAll };
+  async function readModel(keys: readonly DemoFileKey[] = demoFileKeys) {
+    const files: Partial<DemoFiles> = {};
+    const states: StreamStates = {};
+    for (const key of demoFileKeys)
+      if (status(key) === 'missing') states[key] = { state: 'missing' };
+    for (const key of new Set(keys)) {
+      try {
+        const value = await read(key);
+        if (value !== undefined) Object.assign(files, { [key]: value });
+      } catch (error) {
+        states[key] = { state: status(key) === 'missing' ? 'missing' : 'failed', error };
+      }
+    }
+    return createDemoModel(manifest, files, states);
+  }
+  return { manifest, status, read, readAll, readModel };
 }
 
 /** Backwards-compatible strict full read of every known declared entry. */
@@ -122,4 +139,10 @@ export async function parseDemoPackage(
   buffer: Uint8Array | ArrayBuffer,
 ): Promise<ParsedDemoPackage> {
   return (await openDemoPackage(buffer)).readAll();
+}
+
+/** Strict full read, preserving all official values and exposing model queries. */
+export async function parseDemoModel(buffer: Uint8Array | ArrayBuffer): Promise<DemoModel> {
+  const { manifest, files } = await parseDemoPackage(buffer);
+  return createDemoModel(manifest, files);
 }

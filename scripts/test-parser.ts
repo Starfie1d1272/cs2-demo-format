@@ -13,9 +13,17 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import JSZip from 'jszip';
+import {
+  createDemoModel,
+  frameTick,
+  containsTick,
+  invalidOptionalPlayerReference,
+  selectRoundBombLifecycle,
+} from '../schemas/model/index.js';
 import { consumerManifestSchema, parseDemoFile } from '../schemas/consumer.js';
 import {
   parseDemoPackage,
+  parseDemoModel,
   openDemoPackage,
   decodePosture,
   decodeReplayFlags,
@@ -71,6 +79,58 @@ async function main() {
   const decoded = decodeTrackFrames(firstRound.players[0], firstRound, pkg30.files.replay.meta);
   assert.equal(decoded.length, firstRound.frameCount);
 
+  const model = await parseDemoModel(buf30);
+  const planted = pkg30.files.bombs.find((b) => b.type === 'planted')!;
+  const terminal = { ...planted, type: 'defused' as const };
+  assert.equal(selectRoundBombLifecycle([terminal, planted])?.defuseTick, null);
+  assert.equal(
+    selectRoundBombLifecycle([planted, { ...terminal, roundNumber: planted.roundNumber + 1 }])
+      ?.defuseTick,
+    null,
+  );
+  assert.equal(selectRoundBombLifecycle([planted, terminal])?.defuseTick, planted.tick);
+  assert.equal(model.player(-1), undefined);
+
+  assert.deepEqual(model.files, pkg30.files);
+  assert.deepEqual(model.issues(), []);
+  const window = model.eventWindow(firstRound.roundNumber)!;
+  assert.equal(window.nextStartTick, pkg30.files.rounds[1].startTick);
+  assert.ok(containsTick(window, window.resultTick));
+  assert.ok(!containsTick(window, window.endExclusive));
+  assert.equal(frameTick(firstRound, firstRound.frameCount), undefined);
+  assert.equal(
+    model.playerRound(firstRound.roundNumber, firstRound.players[0].playerIndex)?.player,
+    model.player(firstRound.players[0].playerIndex),
+  );
+  assert.deepEqual(
+    model.replayTrack(firstRound.roundNumber, firstRound.players[0].playerIndex),
+    decodeReplayTrack(firstRound.players[0], model.files.replay!, model.files.players!),
+  );
+  assert.equal(model.replayObservation(FLAG_ALIVE | FLAG_IS_SCOPED).isScoped, null);
+  assert.equal(model.replayObservation(FLAG_HAS_BOMB).hasBomb, null);
+  const eventRows = model.roundEvents(1, 'kills');
+  assert.deepEqual(
+    eventRows,
+    pkg30.files.kills.filter((k) => k.roundNumber === 1),
+  );
+  const badRefs = {
+    ...pkg30.files,
+    replay: {
+      ...model.files.replay!,
+      rounds: [{ ...firstRound, players: [{ ...firstRound.players[0], playerIndex: 999 }] }],
+    },
+  };
+  assert.equal(invalidOptionalPlayerReference(badRefs, pkg30.files.players.length), 'replay');
+  assert.ok(
+    createDemoModel(model.manifest, badRefs)
+      .issues()
+      .some((issue) => issue.key === 'replay' && issue.code === 'unknown_player'),
+  );
+  const selectedModel = await (await openDemoPackage(buf30)).readModel(['rounds']);
+  assert.equal(selectedModel.stream('rounds').state, 'loaded');
+  assert.equal(selectedModel.stream('replay').state, 'unloaded');
+  assert.equal(selectedModel.stream('weapons').state, 'missing');
+  assert.equal(selectedModel.playerRound(1, 0), undefined);
   const selected = await openDemoPackage(buf30);
   assert.equal(selected.status('replay'), 'unloaded');
   assert.equal(selected.status('weapons'), 'missing');
@@ -246,6 +306,18 @@ async function main() {
   assert.equal(reader.status('replay'), 'unloaded');
   await assert.rejects(reader.read('replay'), { key: 'replay', phase: 'parse' });
   assert.equal(reader.status('replay'), 'failed');
+  const faultModel = await reader.readModel(['kills', 'replay']);
+  assert.deepEqual(faultModel.stream('kills'), { state: 'loaded', value: [] });
+  assert.equal(faultModel.stream('replay').state, 'failed');
+  assert.equal(faultModel.postureObservation(FLAG_IS_SCOPED), null); // unknown 3.x
+  assert.equal(
+    createDemoModel(
+      { ...model.manifest, schemaVersion: 'cs2-demo-format/3.2' },
+      {},
+    ).replayObservation(FLAG_ALIVE | FLAG_IS_SCOPED).isScoped,
+    true,
+  );
+
   await assert.rejects(reader.readAll(), { key: 'replay', phase: 'parse' });
   partial.remove('replay.json');
   const absent = await openDemoPackage(await bytes());

@@ -115,6 +115,8 @@ jobs:
           assert.equal(typeof consumer.parseDemoFile, 'function');
           assert.equal(typeof consumer.decodeReplayTrack, 'function');
           assert.equal(typeof schemas.decodeDelta, 'function');
+          const model = await import('cs2-demo-format/model');
+          assert.equal(typeof model.createDemoModel, 'function');
           "
           cat > tsconfig.json <<'EOF'
           {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-schemas.ts"]}
@@ -125,6 +127,7 @@ jobs:
           export type _Check = [Manifest, Replay, PlayerRow];
           export { manifestSchema, decodeDelta };
           export { parseDemoFile, decodeDuelTrack } from 'cs2-demo-format/consumer';
+          export { createDemoModel, type DemoModel } from 'cs2-demo-format/model';
           EOF
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 
@@ -152,14 +155,19 @@ jobs:
           assert.equal(pBuf.files.rounds.length, 21);
           assert.deepEqual(pBuf, pU8);
           assert.deepEqual(pBuf, pAb);
+          const model = await parser.parseDemoModel(buf);
+          assert.deepEqual(model.files, pBuf.files);
+          assert.deepEqual(model.issues(), []);
+          const selectedModel = await selected.readModel(['rounds']);
+          assert.equal(selectedModel.stream('replay').state, 'unloaded');
           "
           cat > tsconfig.json <<'EOF'
           {"compilerOptions":{"strict":true,"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","target":"ES2022","types":[],"skipLibCheck":false},"include":["check-parser.ts"]}
           EOF
           cat > check-parser.ts <<'EOF'
-          import { parseDemoPackage, openDemoPackage, decodeTrackFrames, type ParsedDemoPackage } from 'cs2-demo-format/parser';
+          import { parseDemoPackage, parseDemoModel, openDemoPackage, decodeTrackFrames, type ParsedDemoPackage } from 'cs2-demo-format/parser';
           export type _Check = [ParsedDemoPackage];
-          export { parseDemoPackage, openDemoPackage, decodeTrackFrames };
+          export { parseDemoPackage, parseDemoModel, openDemoPackage, decodeTrackFrames };
           EOF
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 

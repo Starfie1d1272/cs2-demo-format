@@ -67,6 +67,10 @@ For every field and calculation rule, see
 
 ## Release Highlights
 
+- **v6.2.0 adds the general data SDK.** Use [the model entry](./docs/data-model.md) for indexed facts, selective streams and version-aware observations. The ZIP schema stays unchanged.
+  Historical result ticks crossing the next round start are reported by opt-in diagnostics;
+  original facts and event-window boundaries are preserved.
+
 - **v6.1.0 adds selective reads and 3.2 header provenance.** The exporter records
   raw demo integers in `manifest.demo.headerBuildNumber` and `patchVersion`.
   `gameBuild` stays null without independent evidence of the Steam public build ID.
