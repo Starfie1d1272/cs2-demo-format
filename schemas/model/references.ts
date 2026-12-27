@@ -101,12 +101,16 @@ export function checkReferences(
   files.rounds?.forEach((r, i) => {
     const path = `[${i}]`;
     duplicate('rounds', path, rounds, r.roundNumber);
-    if (
-      r.startTick > r.freezeEndTick ||
-      r.freezeEndTick > r.endTick ||
-      r.endTick >= (eventWindow(r.roundNumber)?.endExclusive ?? Infinity)
-    )
+    if (r.startTick > r.freezeEndTick || r.freezeEndTick > r.endTick)
       issue('rounds', 'invalid_tick_order', path, 'Invalid round tick order');
+    const nextStart = eventWindow(r.roundNumber)?.nextStartTick;
+    if (nextStart !== undefined && r.endTick >= nextStart)
+      issue(
+        'rounds',
+        'result_after_next_start',
+        path,
+        `Result tick ${r.endTick} reaches next round start ${nextStart}`,
+      );
     if (
       r.teamASide === r.teamBSide ||
       r.winnerSide !== (r.winnerTeamKey === 'teamA' ? r.teamASide : r.teamBSide)

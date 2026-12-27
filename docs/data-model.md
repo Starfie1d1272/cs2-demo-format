@@ -65,7 +65,10 @@ immutable. The model does not parse or clone them again.
   event in one round; an optional upper plant tick bounds the match.
 - `eventWindow` separates the result decision tick from the inclusive
   event end and exclusive upper bound. A non-final round ends immediately before
-  the next round's start; the final round falls back to its result tick.
+  the next round's start; the final round falls back to its result tick. Some historical archives record
+  a result tick beyond the following round start. The model retains both original
+  ticks, preserves the established event boundary, and reports
+  `result_after_next_start` through opt-in diagnostics rather than failing reads.
   `roundSeconds` is relative to freeze end without rounding or clamping;
   `containsTick` and `frameTick` expose exact bounds.
 - `replayRound`, `replayTrack`, `shotTrack`, `duelTrack`, and `projectile`
