@@ -260,7 +260,7 @@ where
         &raw.round_side_samples,
         &raw.player_info,
         &team_map,
-    );
+    )?;
     timings.insert(
         "package.rounds".to_string(),
         round_f64(st.elapsed().as_secs_f64(), 3),

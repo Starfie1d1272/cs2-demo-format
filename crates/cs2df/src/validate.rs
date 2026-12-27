@@ -210,7 +210,7 @@ pub fn validate_zip(zip_path: &Path, spec_dir: Option<&Path>, strict: bool) -> R
     }
 
     data_by_key.insert("manifest".to_string(), manifest);
-    package_qa(&data_by_key, &mut errors);
+    package_qa(&data_by_key, &mut errors, &mut warnings);
     println!();
     Ok(finish(&errors, &warnings, strict))
 }
@@ -252,7 +252,7 @@ pub fn validate_dir_fixture(dir: &Path, spec_dir: Option<&Path>, strict: bool) -
     }
 
     data_by_key.insert("manifest".to_string(), manifest);
-    package_qa(&data_by_key, &mut errors);
+    package_qa(&data_by_key, &mut errors, &mut warnings);
     Ok(finish(&errors, &warnings, strict))
 }
 
@@ -330,7 +330,7 @@ fn as_slice(val: Option<&Value>) -> &[Value] {
         .unwrap_or(&[])
 }
 
-fn package_qa(data: &HashMap<String, Value>, errors: &mut Vec<String>) {
+fn package_qa(data: &HashMap<String, Value>, errors: &mut Vec<String>, warnings: &mut Vec<String>) {
     let players = as_slice(data.get("players"));
     let rounds = as_slice(data.get("rounds"));
     let stats = as_slice(data.get("playerStats"));
@@ -398,6 +398,17 @@ fn package_qa(data: &HashMap<String, Value>, errors: &mut Vec<String>) {
         let st = r.get("startTick").and_then(|v| v.as_i64()).unwrap_or(0);
         let fz = r.get("freezeEndTick").and_then(|v| v.as_i64()).unwrap_or(0);
         let et = r.get("endTick").and_then(|v| v.as_i64()).unwrap_or(0);
+        if let Some(next) = rounds_by_number
+            .get(&(rn + 1))
+            .and_then(|r| r.get("startTick"))
+            .and_then(Value::as_i64)
+        {
+            if et >= next {
+                push_warn(warnings, &format!(
+                    "rounds.json round {rn}: result_after_next_start: endTick {et} reaches next startTick {next}"
+                ));
+            }
+        }
         if !(st < fz && fz <= et) {
             bad_tick_rounds.push(rn.to_string());
         }
