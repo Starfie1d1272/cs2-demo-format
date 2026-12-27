@@ -165,11 +165,16 @@ pub fn merge_raw(mut parts: Vec<RawDemo>) -> Result<RawDemo> {
                     bail!("split part {}: result at tick {} may continue round {n} across a recording gap without an observed restart", idx + 1, end.tick);
                 }
             }
-            let keep_ends: BTreeSet<_> = attempts
-                .iter()
-                .filter(|(w, _, _)| w.round_number > prev_max)
-                .map(|(w, _, _)| w.end_tick)
-                .collect();
+            // Equal winner/reason (or even duration) is not proof that two
+            // recordings contain the same attempt. After a backup restore a
+            // replayed round can have the same result and different play.
+            if let Some((w, _, _)) = attempts.iter().find(|(w, _, _)| w.round_number <= prev_max) {
+                bail!(
+                    "split part {}: complete round {} overlaps an already scored round; recording identity cannot establish which attempt is authoritative",
+                    idx + 1, w.round_number
+                );
+            }
+            let keep_ends: BTreeSet<_> = attempts.iter().map(|(w, _, _)| w.end_tick).collect();
             part.round_ends.retain(|r| keep_ends.contains(&r.tick));
             part.round_starts
                 .retain(|r| r.total_rounds_played + 1 > prev_max);

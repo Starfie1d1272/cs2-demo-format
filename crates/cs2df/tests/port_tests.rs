@@ -584,6 +584,24 @@ fn merge_two_parts_keeps_seam_round_shifts_ticks_and_trims_residue() {
 }
 
 #[test]
+fn split_completed_round_overlap_cannot_silently_change_or_reuse_a_result() {
+    for winner in ["ct", "t"] {
+        let mut p0 = empty_raw(64);
+        p0.round_starts = vec![marker(10, 0, None)];
+        p0.round_freeze_ends = vec![marker(20, 0, None)];
+        p0.round_ends = vec![marker(100, 1, Some("t"))];
+        let mut p1 = empty_raw(64);
+        p1.round_starts = vec![marker(10, 0, None), marker(110, 1, None)];
+        p1.round_freeze_ends = vec![marker(20, 0, None), marker(120, 1, None)];
+        p1.round_ends = vec![marker(100, 0, Some(winner)), marker(200, 2, Some("ct"))];
+        // Matching score is also insufficient: the replayed round may have
+        // different combat facts despite a matching result.
+        let err = merge_raw(vec![p0, p1]).unwrap_err().to_string();
+        assert!(err.contains("complete round 1 overlaps"), "{err}");
+    }
+}
+
+#[test]
 fn split_recording_gap_does_not_manufacture_a_continuous_round() {
     let mut p0 = empty_raw(64);
     p0.round_starts = vec![marker(10, 0, None)];
