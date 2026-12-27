@@ -62,6 +62,8 @@ match.zip
 
 ## 版本亮点
 
+- **v6.2.0 提供通用数据 SDK。** 使用 [model 入口](./docs/data-model.md) 查询统一事实、按需数据流与版本感知的观测字段；ZIP 格式保持不变。
+
 - **v6.1.0 支持按需读取与 3.2 文件头证据。** `manifest.demo.headerBuildNumber` 和
   `patchVersion` 是 Demo 原始整数。没有独立 Steam 发行证据时，`gameBuild` 为
   `null`。使用严格枚举的应用应先升级读取器，再切换导出器。

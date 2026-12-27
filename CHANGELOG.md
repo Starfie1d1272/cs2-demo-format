@@ -3,6 +3,14 @@
 All notable changes to cs2-demo-format are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semver](https://semver.org/)
 
+## 6.2.0 — Unreleased
+
+- `cs2-demo-format/model` adds ZIP-free queries over official facts, events, round
+  windows and columnar observations, with structured stream states and cross-stream
+  diagnostics. The existing consumer and parser remain compatible.
+- `openDemoPackage().readModel(keys)` builds selected snapshots; `parseDemoModel`
+  reads every declared known stream strictly. Wire 3.2 and exporter semantics stay unchanged.
+
 ## 6.1.0 — 2026-12-26
 
 - `cs2df` emits wire 3.2 with nullable demo header build and patch integers.
