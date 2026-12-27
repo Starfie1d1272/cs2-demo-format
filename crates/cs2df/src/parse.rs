@@ -436,17 +436,16 @@ fn col_str_vec_ref(col: Option<&PropColumn>, i: usize) -> &[String] {
     }
 }
 
-fn round_spans(
+pub fn round_spans(
     round_ends: &[RoundMarkerRow],
     round_freeze_ends: &[RoundMarkerRow],
     round_starts: &[RoundMarkerRow],
-) -> Vec<(i64, i64)> {
-    let attempts = resolve_round_attempts(round_starts, round_freeze_ends, round_ends);
+) -> Result<Vec<(i64, i64)>> {
+    let attempts = resolve_round_attempts(round_starts, round_freeze_ends, round_ends)?;
     let len = attempts.len();
-    attempts
+    Ok(attempts
         .into_iter()
         .enumerate()
-        .filter(|(_, (w, _, _))| w.freeze_end_tick > 0)
         .map(|(idx, (w, _, _))| {
             let end_t = match w.next_start_tick {
                 Some(ns) if idx + 1 < len => ns - 1,
@@ -454,18 +453,13 @@ fn round_spans(
             };
             (w.freeze_end_tick, end_t)
         })
-        .collect()
+        .collect())
 }
 
-pub fn build_sample_ticks(
-    round_ends: &[RoundMarkerRow],
-    round_freeze_ends: &[RoundMarkerRow],
-    round_starts: &[RoundMarkerRow],
-    step: i64,
-) -> Vec<i64> {
+pub fn build_sample_ticks(spans: &[(i64, i64)], step: i64) -> Vec<i64> {
     let step = step.max(1);
     let mut set = BTreeSet::new();
-    for (start_t, end_t) in round_spans(round_ends, round_freeze_ends, round_starts) {
+    for &(start_t, end_t) in spans {
         let mut t = start_t;
         while t <= end_t {
             set.insert(t);
@@ -477,20 +471,16 @@ pub fn build_sample_ticks(
 
 pub fn merge_windows(
     anchor_ticks: &[i64],
-    round_ends: &[RoundMarkerRow],
-    round_freeze_ends: &[RoundMarkerRow],
-    round_starts: &[RoundMarkerRow],
+    spans: &[(i64, i64)],
     tickrate: i64,
     before_ms: i64,
     after_ms: i64,
 ) -> Vec<(i64, i64)> {
-    let mut spans = round_spans(round_ends, round_freeze_ends, round_starts);
     if spans.is_empty() || anchor_ticks.is_empty() {
         return Vec::new();
     }
     let before = (before_ms * tickrate) / 1000;
     let after = (after_ms * tickrate) / 1000;
-    spans.sort_unstable();
     let anchors: BTreeSet<i64> = anchor_ticks.iter().copied().filter(|&t| t > 0).collect();
 
     let mut windows = Vec::new();
@@ -521,15 +511,17 @@ pub fn merge_windows(
     merged
 }
 
-fn to_round_marker(ev: &GameEvent) -> RoundMarkerRow {
+fn to_round_marker(ev: &GameEvent) -> Result<RoundMarkerRow> {
     let reason_v = event_field(ev, "reason");
-    RoundMarkerRow {
+    Ok(RoundMarkerRow {
         tick: ev.tick as i64,
-        total_rounds_played: var_i64(event_field(ev, "total_rounds_played")).unwrap_or(0),
+        total_rounds_played: var_i64(event_field(ev, "total_rounds_played")).ok_or_else(|| {
+            anyhow::anyhow!("{} tick {}: missing total_rounds_played", ev.name, ev.tick)
+        })?,
         winner: var_str(event_field(ev, "winner")),
         reason_str: var_str(reason_v),
         reason_num: var_i64(reason_v),
-    }
+    })
 }
 
 fn to_bomb_row(ev: &GameEvent, kind: BombEventKind) -> BombRawEvent {
@@ -1175,9 +1167,9 @@ pub fn parse_demo(
 
     for ev in ev_out.game_events {
         match ev.name.as_str() {
-            "round_start" => round_starts.push(to_round_marker(&ev)),
-            "round_freeze_end" => round_freeze_ends.push(to_round_marker(&ev)),
-            "round_end" => round_ends.push(to_round_marker(&ev)),
+            "round_start" => round_starts.push(to_round_marker(&ev)?),
+            "round_freeze_end" => round_freeze_ends.push(to_round_marker(&ev)?),
+            "round_end" => round_ends.push(to_round_marker(&ev)?),
             "round_announce_match_start" => match_start_ticks.push(ev.tick as i64),
             "player_blind" => {
                 blinds.push(BlindRawRow {
@@ -1576,7 +1568,8 @@ pub fn parse_demo(
     let st = Instant::now();
     anyhow::ensure!(opts.sample_rate >= 1, "--sample-rate must be >= 1");
     let step = (tickrate / opts.sample_rate).max(1);
-    let replay_ticks = build_sample_ticks(&round_ends, &round_freeze_ends, &round_starts, step);
+    let spans = round_spans(&round_ends, &round_freeze_ends, &round_starts)?;
+    let replay_ticks = build_sample_ticks(&spans, step);
     let mut replay_cols = ReplayColumns::default();
     if !replay_ticks.is_empty() {
         let rt_i32: Vec<i32> = replay_ticks.iter().map(|&t| t as i32).collect();
@@ -1746,9 +1739,7 @@ pub fn parse_demo(
             .collect();
         duel_windows = merge_windows(
             &anchor_ticks,
-            &round_ends,
-            &round_freeze_ends,
-            &round_starts,
+            &spans,
             tickrate,
             opts.window_before_ms,
             opts.window_after_ms,

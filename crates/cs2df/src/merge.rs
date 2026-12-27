@@ -5,28 +5,19 @@ use anyhow::{bail, Result};
 
 use crate::events::round_f64;
 use crate::parse::{parse_demo, ParseOptions, ProgressFn, RawDemo};
+use crate::rounds::resolve_round_attempts;
 
 const GAP_SECONDS: i64 = 8;
 
-fn round_of(total_rounds_played: i64, is_end: bool) -> i64 {
-    if is_end {
-        total_rounds_played
-    } else {
-        total_rounds_played + 1
-    }
-}
-
 fn max_tick(raw: &RawDemo) -> i64 {
     let mut best = 0i64;
-    for r in &raw.round_ends {
-        if r.tick > best {
-            best = r.tick;
-        }
-    }
-    for r in &raw.round_freeze_ends {
-        if r.tick > best {
-            best = r.tick;
-        }
+    for r in raw
+        .round_starts
+        .iter()
+        .chain(&raw.round_freeze_ends)
+        .chain(&raw.round_ends)
+    {
+        best = best.max(r.tick);
     }
     for r in &raw.grenade_throws {
         if r.tick > best {
@@ -146,14 +137,44 @@ pub fn merge_raw(mut parts: Vec<RawDemo>) -> Result<RawDemo> {
     }
 
     let mut prev_max = 0i64;
+    let mut previous_open = None;
     for (idx, part) in parts.iter_mut().enumerate() {
+        let attempts = resolve_round_attempts(
+            &part.round_starts,
+            &part.round_freeze_ends,
+            &part.round_ends,
+        )?;
         if idx > 0 {
-            part.round_ends
-                .retain(|r| round_of(r.total_rounds_played, true) > prev_max);
+            // Each part samples replay from its own observed attempts. Joining
+            // an open start to an orphan decision across a recording gap would
+            // invent a continuous round for which neither part sampled replay.
+            if let Some(n) = previous_open {
+                let first_start = part
+                    .round_starts
+                    .iter()
+                    .map(|r| r.tick)
+                    .filter(|&t| t > 0)
+                    .min()
+                    .unwrap_or(i64::MAX);
+                if let Some(end) = part.round_ends.iter().find(|r| {
+                    r.tick > 0
+                        && r.tick < first_start
+                        && r.winner_side().is_some()
+                        && (r.total_rounds_played == n - 1 || r.total_rounds_played == n)
+                }) {
+                    bail!("split part {}: result at tick {} may continue round {n} across a recording gap without an observed restart", idx + 1, end.tick);
+                }
+            }
+            let keep_ends: BTreeSet<_> = attempts
+                .iter()
+                .filter(|(w, _, _)| w.round_number > prev_max)
+                .map(|(w, _, _)| w.end_tick)
+                .collect();
+            part.round_ends.retain(|r| keep_ends.contains(&r.tick));
             part.round_starts
-                .retain(|r| round_of(r.total_rounds_played, false) > prev_max);
+                .retain(|r| r.total_rounds_played + 1 > prev_max);
             part.round_freeze_ends
-                .retain(|r| round_of(r.total_rounds_played, false) > prev_max);
+                .retain(|r| r.total_rounds_played + 1 > prev_max);
 
             let trim_before = part
                 .round_freeze_ends
@@ -180,12 +201,15 @@ pub fn merge_raw(mut parts: Vec<RawDemo>) -> Result<RawDemo> {
                 part.economy_raw.retain(|r| keep(r.tick));
             }
         }
-        for r in &part.round_ends {
-            let rn = round_of(r.total_rounds_played, true);
-            if rn > prev_max {
-                prev_max = rn;
-            }
+        if let Some((w, _, _)) = attempts.last() {
+            prev_max = prev_max.max(w.round_number);
         }
+        previous_open = part
+            .round_starts
+            .iter()
+            .max_by_key(|r| r.tick)
+            .map(|r| r.total_rounds_played + 1)
+            .filter(|&n| n > prev_max);
     }
 
     let mut iter = parts.into_iter();

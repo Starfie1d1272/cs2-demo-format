@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
+use anyhow::{anyhow, Result};
 use serde::Serialize;
 
 use crate::enums::{normalize_round_end_reason, EconomyType, Side, TeamKey};
@@ -146,11 +147,33 @@ pub fn valid_sid64(val: Option<u64>) -> Option<u64> {
     }
 }
 
+type ScoredAttempt = (RoundWindow, RoundMarkerRow, Side);
+
+impl RoundMarkerRow {
+    pub(crate) fn winner_side(&self) -> Option<Side> {
+        match self.winner.as_deref()? {
+            "2" => Some(Side::T),
+            "3" => Some(Side::Ct),
+            s if s.eq_ignore_ascii_case("t") => Some(Side::T),
+            s if s.eq_ignore_ascii_case("ct") => Some(Side::Ct),
+            _ => None,
+        }
+    }
+
+    fn is_surrender(&self) -> bool {
+        matches!(self.reason_num, Some(17 | 18))
+            || matches!(
+                self.reason_str.as_deref(),
+                Some("ct_surrender" | "t_surrender")
+            )
+    }
+}
+
 pub fn resolve_round_attempts(
     round_starts: &[RoundMarkerRow],
     round_freeze_ends: &[RoundMarkerRow],
     round_ends: &[RoundMarkerRow],
-) -> Vec<(RoundWindow, RoundMarkerRow, Side)> {
+) -> Result<Vec<ScoredAttempt>> {
     let mut markers: Vec<(i64, u8, &RoundMarkerRow)> =
         Vec::with_capacity(round_starts.len() + round_freeze_ends.len() + round_ends.len());
     for (kind, rows) in [
@@ -168,54 +191,85 @@ pub fn resolve_round_attempts(
 
     let demo_starts: Vec<i64> = markers.iter().filter(|m| m.1 == 0).map(|m| m.0).collect();
 
-    let mut starts: HashMap<i64, i64> = HashMap::new();
-    let mut freezes: HashMap<i64, i64> = HashMap::new();
-    let mut completed: BTreeMap<i64, (RoundWindow, RoundMarkerRow, Side)> = BTreeMap::new();
-
+    // A result belongs to the open attempt, never to a previous start indexed
+    // by the score counter. At the decision tick the counter can still be
+    // the pre-round value (or already advanced by one).
+    let mut active: Option<(i64, i64, Option<i64>)> = None;
+    let mut completed: BTreeMap<i64, Result<ScoredAttempt>> = BTreeMap::new();
     for (tick, kind, row) in markers {
-        let number = row.total_rounds_played + if kind != 2 { 1 } else { 0 };
-        if number <= 0 {
-            continue;
-        }
+        let counter = row.total_rounds_played;
         match kind {
             0 => {
-                if starts.get(&number) == Some(&tick) {
-                    continue;
+                let n = counter + 1;
+                if let Some((prior, start, _)) = active {
+                    if start == tick {
+                        anyhow::ensure!(
+                            n == prior,
+                            "conflicting round starts at tick {tick}: {prior} and {n}"
+                        );
+                        continue;
+                    }
                 }
-                let rolled_back: Vec<i64> =
-                    completed.keys().copied().filter(|&n| n >= number).collect();
-                for n in rolled_back {
-                    completed.remove(&n);
-                    starts.remove(&n);
-                    freezes.remove(&n);
+                active = None;
+                if n > 0 {
+                    completed.split_off(&n);
+                    active = Some((n, tick, None));
                 }
-                starts.insert(number, tick);
-                freezes.remove(&number);
             }
             1 => {
-                freezes.insert(number, tick);
+                if let Some((n, start, freeze)) = &mut active {
+                    if counter + 1 == *n && tick > *start && freeze.is_none() {
+                        *freeze = Some(tick);
+                    }
+                }
             }
             _ => {
-                let winner_str = row.winner.as_deref().unwrap_or("").to_ascii_lowercase();
-                let winner_side = match winner_str.as_str() {
-                    "t" | "2" => Side::T,
-                    "ct" | "3" => Side::Ct,
-                    _ => continue,
+                let Some((n, start, freeze)) = active else {
+                    continue; // orphan before the first observed start
                 };
-                let freeze = freezes.get(&number).copied().unwrap_or(0);
-                if tick <= freeze {
+                let Some(winner) = row.winner_side() else {
+                    continue; // cancellation/restore, not a scored result
+                };
+                if row.is_surrender() && freeze.is_none() {
+                    continue; // administrative decision, no playable round
+                }
+                let error = |why: &str| {
+                    anyhow!("round {n} start {start}, result tick {tick}, counter {counter}: {why}")
+                };
+                let Some(freeze) = freeze else {
+                    completed.insert(n, Err(error("missing freeze end")));
+                    continue;
+                };
+                if !(counter == n - 1 || counter == n) || row.is_surrender() {
+                    let why = if row.is_surrender() {
+                        "active-play surrender has no v3 endReason"
+                    } else {
+                        "counter disagrees with active start"
+                    };
+                    completed.insert(n, Err(error(why)));
                     continue;
                 }
-                let next_idx = demo_starts.partition_point(|&s| s <= tick);
-                let next_start = demo_starts.get(next_idx).copied();
+                if let Some(prior) = completed.get(&n) {
+                    if let Ok((w, end, side)) = prior {
+                        let reason = |end: &RoundMarkerRow| {
+                            normalize_round_end_reason(end.reason_str.as_deref(), end.reason_num)
+                        };
+                        if w.end_tick != tick || *side != winner || reason(end) != reason(row) {
+                            completed
+                                .insert(n, Err(error("conflicting scored results for one start")));
+                        }
+                    }
+                    continue;
+                }
+                let next = demo_starts.partition_point(|&s| s <= start);
                 let window = RoundWindow {
-                    round_number: number,
-                    start_tick: starts.get(&number).copied().unwrap_or(0),
+                    round_number: n,
+                    start_tick: start,
                     freeze_end_tick: freeze,
                     end_tick: tick,
-                    next_start_tick: next_start,
+                    next_start_tick: demo_starts.get(next).copied(),
                 };
-                completed.insert(number, (window, row.clone(), winner_side));
+                completed.insert(n, Ok((window, row.clone(), winner)));
             }
         }
     }
@@ -230,16 +284,18 @@ pub fn build_rounds(
     round_side_samples: &[SideSampleRow],
     player_info: &[PlayerInfoRow],
     team_map: &HashMap<u64, TeamKey>,
-) -> (Vec<RoundRow>, RoundModel) {
+) -> Result<(Vec<RoundRow>, RoundModel)> {
     let mut team_a_score = 0i64;
     let mut team_b_score = 0i64;
     let mut out = Vec::new();
     let mut side_map: HashMap<(i64, TeamKey), Side> = HashMap::new();
     let mut windows = Vec::new();
 
-    let attempts = resolve_round_attempts(round_starts, round_freeze_ends, round_ends);
+    let attempts = resolve_round_attempts(round_starts, round_freeze_ends, round_ends)?;
     for (window, end, winner_side) in attempts {
         let n = window.round_number;
+        anyhow::ensure!(n == out.len() as i64 + 1,
+            "missing complete round {} before observed round {n}; check demo parts or recorded markers", out.len() + 1);
         let fz_tick = window.freeze_end_tick;
         let (team_a_side, team_b_side) =
             sides_for_round(round_side_samples, player_info, team_map, n, Some(fz_tick));
@@ -251,25 +307,23 @@ pub fn build_rounds(
             TeamKey::TeamB
         };
 
-        if window.start_tick > 0 && fz_tick > 0 {
-            out.push(RoundRow {
-                round_number: n,
-                start_tick: window.start_tick,
-                freeze_end_tick: fz_tick,
-                end_tick: window.end_tick,
-                team_a_side,
-                team_b_side,
-                team_a_score_before: team_a_score,
-                team_b_score_before: team_b_score,
-                team_a_economy: EconomyType::Semi,
-                team_b_economy: EconomyType::Semi,
-                winner_team_key: winner_key,
-                winner_side,
-                end_reason: normalize_round_end_reason(end.reason_str.as_deref(), end.reason_num)
-                    .to_string(),
-            });
-            windows.push(window);
-        }
+        out.push(RoundRow {
+            round_number: n,
+            start_tick: window.start_tick,
+            freeze_end_tick: fz_tick,
+            end_tick: window.end_tick,
+            team_a_side,
+            team_b_side,
+            team_a_score_before: team_a_score,
+            team_b_score_before: team_b_score,
+            team_a_economy: EconomyType::Semi,
+            team_b_economy: EconomyType::Semi,
+            winner_team_key: winner_key,
+            winner_side,
+            end_reason: normalize_round_end_reason(end.reason_str.as_deref(), end.reason_num)
+                .to_string(),
+        });
+        windows.push(window);
 
         match winner_key {
             TeamKey::TeamA => team_a_score += 1,
@@ -277,7 +331,7 @@ pub fn build_rounds(
         }
     }
 
-    (out, RoundModel::new(windows, side_map))
+    Ok((out, RoundModel::new(windows, side_map)))
 }
 
 fn sides_for_round(

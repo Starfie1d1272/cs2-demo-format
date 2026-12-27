@@ -146,7 +146,12 @@ GOTV 各段不一致的值按字段置 `null`。Demo 头不提供 Steam public b
 | `winnerSide` | `"t"` 或 `"ct"` | 必须匹配 winnerTeamKey 的阵营 |
 | `endReason` | end reason | |
 
-Tick order: `startTick < freezeEndTick ≤ endTick`.
+Tick order: `startTick < freezeEndTick ≤ endTick < nextRound.startTick`（末局无右界）。
+胜负属于同一尝试内观测到的开始、冻结结束和结算；`total_rounds_played`
+在结算 tick 可以仍是赛前计数，也可以已经加一。重开以新尝试为准。
+冻结期即投降而从未开打的回合不生成行；比分统计已导出的正式回合。
+源标记冲突或分段录像不足以确认归属时，不借用其他尝试的结果。
+历史 ZIP 不改写：普通校验报告 `result_after_next_start`，`--strict` 将其视为失败。
 
 ### 经济分类算法
 

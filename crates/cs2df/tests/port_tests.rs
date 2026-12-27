@@ -212,6 +212,66 @@ fn kills_after_round_end_before_next_start_are_kept_in_previous_round() {
 }
 
 #[test]
+fn result_belongs_to_the_active_attempt_before_the_counter_advances() {
+    // Observed markers from upstream demoparser test_demo.dem (84a1a419…):
+    // R1 was a T win, not the CT defuse at R2's decision tick.
+    let starts = [
+        marker(65, 0, None),
+        marker(9419, 1, None),
+        marker(15680, 2, None),
+    ];
+    let freezes = [marker(1761, 0, None), marker(10699, 1, None)];
+    let mut ends = [
+        marker(8971, 0, Some("2")),
+        marker(15232, 1, Some("3")),
+        marker(15700, 2, Some("2")),
+    ];
+    ends[0].reason_num = Some(9);
+    ends[1].reason_num = Some(7);
+    ends[2].reason_num = Some(18); // terminal CT surrender in freeze, as in the source
+    let (r, model) = build_rounds(&starts, &freezes, &ends, &[], &[], &HashMap::new()).unwrap();
+    assert_eq!(r.len(), 2);
+    assert_eq!(
+        (r[0].end_tick, r[0].winner_side, r[0].end_reason.as_str()),
+        (8971, Side::T, "t_win")
+    );
+    assert_eq!(
+        (r[1].end_tick, r[1].winner_side, r[1].end_reason.as_str()),
+        (15232, Side::Ct, "bomb_defused")
+    );
+    assert_eq!(model.round_for_tick(15232), Some(2));
+    assert_eq!(model.round_for_tick(15700), None);
+}
+
+#[test]
+fn inconsistent_result_is_rejected_unless_its_attempt_is_rolled_back() {
+    let start = marker(10, 0, None);
+    let freeze = marker(20, 0, None);
+    let end = marker(70, 8, Some("ct"));
+    let err = build_rounds(
+        std::slice::from_ref(&start),
+        std::slice::from_ref(&freeze),
+        std::slice::from_ref(&end),
+        &[],
+        &[],
+        &HashMap::new(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("counter disagrees"));
+    let (r, _) = build_rounds(
+        &[start, marker(100, 0, None)],
+        &[freeze, marker(110, 0, None)],
+        &[end, marker(180, 1, Some("t"))],
+        &[],
+        &[],
+        &HashMap::new(),
+    )
+    .unwrap();
+    assert_eq!(r.len(), 1);
+    assert_eq!((r[0].start_tick, r[0].end_tick), (100, 180));
+}
+
+#[test]
 fn round_restart_keeps_previous_result_and_excludes_abandoned_ticks() {
     let starts = vec![
         marker(10, 0, None),
@@ -225,7 +285,8 @@ fn round_restart_keeps_previous_result_and_excludes_abandoned_ticks() {
         marker(200, 2, Some("ct")),
     ];
 
-    let (rounds, model) = build_rounds(&starts, &freezes, &ends, &[], &[], &HashMap::new());
+    let (rounds, model) =
+        build_rounds(&starts, &freezes, &ends, &[], &[], &HashMap::new()).unwrap();
     let nums: Vec<i64> = rounds.iter().map(|r| r.round_number).collect();
     assert_eq!(nums, vec![1, 2]);
     assert_eq!(
@@ -237,7 +298,10 @@ fn round_restart_keeps_previous_result_and_excludes_abandoned_ticks() {
     assert_eq!(model.round_for_tick(159), None);
     assert_eq!(model.round_for_tick(160), Some(2));
 
-    let ticks = build_sample_ticks(&ends, &freezes, &starts, 1);
+    let ticks = build_sample_ticks(
+        &cs2df::parse::round_spans(&ends, &freezes, &starts).unwrap(),
+        1,
+    );
     assert!(ticks.iter().all(|&t| !(100..170).contains(&t)));
     assert!(ticks.contains(&99) && ticks.contains(&170));
 
@@ -306,7 +370,8 @@ fn rollback_replaces_scored_attempt_and_discards_later_old_rounds() {
         marker(260, 1, None),
         marker(300, 2, Some("ct")),
     ];
-    let (rounds, model) = build_rounds(&starts, &freezes, &ends, &[], &[], &HashMap::new());
+    let (rounds, model) =
+        build_rounds(&starts, &freezes, &ends, &[], &[], &HashMap::new()).unwrap();
     let nums: Vec<i64> = rounds.iter().map(|r| r.round_number).collect();
     assert_eq!(nums, vec![1, 2]);
     assert_eq!(
@@ -477,8 +542,8 @@ fn merge_two_parts_keeps_seam_round_shifts_ticks_and_trims_residue() {
     let mut p1 = empty_raw(64);
     p1.round_ends = vec![
         marker(1, 2, Some("ct")),
-        marker(200, 3, Some("t")),
-        marker(460, 4, Some("ct")),
+        marker(200, 2, Some("t")),
+        marker(460, 3, Some("ct")),
     ];
     p1.round_starts = vec![marker(2, 1, None), marker(5, 2, None), marker(300, 3, None)];
     p1.round_freeze_ends = vec![
@@ -489,12 +554,22 @@ fn merge_two_parts_keeps_seam_round_shifts_ticks_and_trims_residue() {
     p1.hurts = vec![mk_hurt(4), mk_hurt(120), mk_hurt(400)];
 
     let merged = merge_raw(vec![p0, p1]).unwrap();
-    let end_rounds: Vec<i64> = merged
-        .round_ends
-        .iter()
-        .map(|r| r.total_rounds_played)
-        .collect();
-    assert_eq!(end_rounds, vec![1, 2, 3, 4]);
+    let (rounds, _) = build_rounds(
+        &merged.round_starts,
+        &merged.round_freeze_ends,
+        &merged.round_ends,
+        &[],
+        &[],
+        &HashMap::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        rounds
+            .iter()
+            .map(|r| (r.round_number, r.winner_side))
+            .collect::<Vec<_>>(),
+        [(1, Side::T), (2, Side::Ct), (3, Side::T), (4, Side::Ct)]
+    );
 
     let end_ticks: Vec<i64> = merged.round_ends.iter().map(|r| r.tick).collect();
     let mut sorted_ticks = end_ticks.clone();
@@ -506,6 +581,19 @@ fn merge_two_parts_keeps_seam_round_shifts_ticks_and_trims_residue() {
         .hurts
         .iter()
         .all(|h| h.tick <= 460 || h.tick >= end_ticks[1]));
+}
+
+#[test]
+fn split_recording_gap_does_not_manufacture_a_continuous_round() {
+    let mut p0 = empty_raw(64);
+    p0.round_starts = vec![marker(10, 0, None)];
+    p0.round_freeze_ends = vec![marker(20, 0, None)];
+    let mut p1 = empty_raw(64);
+    p1.round_ends = vec![marker(100, 0, Some("t"))];
+    assert!(merge_raw(vec![p0, p1])
+        .unwrap_err()
+        .to_string()
+        .contains("recording gap"));
 }
 
 #[test]
@@ -652,7 +740,10 @@ fn parse_replay_ticks_include_post_round_tail_before_next_start() {
     let ends = vec![marker(200, 1, Some("t")), marker(460, 2, Some("ct"))];
     let freezes = vec![marker(100, 0, None), marker(360, 1, None)];
     let starts = vec![marker(50, 0, None), marker(300, 1, None)];
-    let ticks = build_sample_ticks(&ends, &freezes, &starts, 16);
+    let ticks = build_sample_ticks(
+        &cs2df::parse::round_spans(&ends, &freezes, &starts).unwrap(),
+        16,
+    );
     assert!(ticks.contains(&292));
     assert!(!ticks.contains(&300));
 }
@@ -853,6 +944,18 @@ fn copy_v3_mid_to_temp() -> tempfile::TempDir {
         }
     }
     tmp
+}
+
+#[test]
+fn cross_round_decision_is_readable_but_fails_strict_validation() {
+    let tmp = copy_v3_mid_to_temp();
+    let path = tmp.path().join("rounds.json");
+    let mut rounds: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    rounds[0]["endTick"] = rounds[1]["startTick"].clone(); // exclusive bound
+    std::fs::write(path, serde_json::to_vec(&rounds).unwrap()).unwrap();
+    assert!(validate_dir_fixture(tmp.path(), None, false).unwrap());
+    assert!(!validate_dir_fixture(tmp.path(), None, true).unwrap());
 }
 
 #[test]
