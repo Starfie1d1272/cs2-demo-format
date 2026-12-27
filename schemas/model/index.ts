@@ -48,13 +48,16 @@ function byPlayer<T extends { playerIndex: number }>(rows: readonly T[] | undefi
 
 export function selectRoundBombLifecycle(events: readonly BombRow[], maxPlantTick?: number) {
   const sorted = [...events].sort((a, b) => a.tick - b.tick);
-  const plant = sorted.find(
+  const plantIndex = sorted.findIndex(
     (e) => e.type === 'planted' && (maxPlantTick === undefined || e.tick <= maxPlantTick),
   );
-  if (!plant) return null;
-  const resolution = sorted.find(
-    (e) => (e.type === 'defused' || e.type === 'exploded') && e.tick >= plant.tick,
-  );
+  if (plantIndex < 0) return null;
+  const plant = sorted[plantIndex];
+  const resolution = sorted
+    .slice(plantIndex + 1)
+    .find(
+      (e) => (e.type === 'defused' || e.type === 'exploded') && e.roundNumber === plant.roundNumber,
+    );
   return {
     plant,
     defuseTick: resolution?.type === 'defused' ? resolution.tick : null,
@@ -116,7 +119,7 @@ export function createPlayerRoundIndex(
     return round && (teamKey === 'teamA' ? round.teamASide : round.teamBSide);
   }
   return {
-    player: (index: number) => players[index],
+    player: (index: number): PlayerRow | undefined => players[index],
     indexOfSteamId: (steamId64: string) => steamIds.get(steamId64),
     round: (n: number) => rounds.get(n),
     teamSideOf,

@@ -18,6 +18,7 @@ import {
   frameTick,
   containsTick,
   invalidOptionalPlayerReference,
+  selectRoundBombLifecycle,
 } from '../schemas/model/index.js';
 import { consumerManifestSchema, parseDemoFile } from '../schemas/consumer.js';
 import {
@@ -79,6 +80,17 @@ async function main() {
   assert.equal(decoded.length, firstRound.frameCount);
 
   const model = await parseDemoModel(buf30);
+  const planted = pkg30.files.bombs.find((b) => b.type === 'planted')!;
+  const terminal = { ...planted, type: 'defused' as const };
+  assert.equal(selectRoundBombLifecycle([terminal, planted])?.defuseTick, null);
+  assert.equal(
+    selectRoundBombLifecycle([planted, { ...terminal, roundNumber: planted.roundNumber + 1 }])
+      ?.defuseTick,
+    null,
+  );
+  assert.equal(selectRoundBombLifecycle([planted, terminal])?.defuseTick, planted.tick);
+  assert.equal(model.player(-1), undefined);
+
   assert.deepEqual(model.files, pkg30.files);
   assert.deepEqual(model.issues(), []);
   const window = model.eventWindow(firstRound.roundNumber)!;
