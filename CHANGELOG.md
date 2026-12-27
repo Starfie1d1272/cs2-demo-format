@@ -3,13 +3,19 @@
 All notable changes to cs2-demo-format are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semver](https://semver.org/)
 
-## 6.2.0 — Unreleased
+## 6.2.0 — 2026-12-28
 
 - `cs2-demo-format/model` adds ZIP-free queries over official facts, events, round
   windows and columnar observations, with structured stream states and cross-stream
   diagnostics. The existing consumer and parser remain compatible.
 - `openDemoPackage().readModel(keys)` builds selected snapshots; `parseDemoModel`
-  reads every declared known stream strictly. Wire 3.2 and exporter semantics stay unchanged.
+  reads every declared known stream strictly. Wire 3.2 stays unchanged.
+- The native exporter binds the round decision, winner and reason to the same
+  observed start and freeze-end attempt, whether the round counter is sampled
+  before or after advancing. Ambiguous completed rounds across split recordings
+  are rejected rather than reassigned.
+- Historical archives that contain a result at or beyond the next round start
+  remain readable. Native validation reports a warning; strict validation fails.
 
 ## 6.1.0 — 2026-12-26
 
