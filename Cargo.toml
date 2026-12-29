@@ -4,6 +4,7 @@ members = [
     "crates/csgoproto",
     "crates/demoparser",
     "crates/cs2df",
+    "crates/cs2df-reader",
 ]
 
 

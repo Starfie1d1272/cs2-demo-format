@@ -21,6 +21,7 @@
 - **生成的 JSON Schema**：供 Python、Go、Rust 等非 TS 工具使用。
 - **严格 parser 和 validator**：坏包应明确失败，而不是静默进入分析链路。
 - **参考 Rust exporter**：`cs2df` 可把 `.dem` 导出成 v3 ZIP。
+- **轻量 Rust 读取库**（[`cs2df-reader`](./crates/cs2df-reader/README.md)），支持选择性读取 3.x ZIP、共享生产端数据类型及核心索引。
 - **真实 v3 fixture**：不导出 demo 也能直接查看格式样例。
 
 合同本身位于 [`schemas/index.ts`](./schemas/index.ts) 和生成的

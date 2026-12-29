@@ -30,7 +30,6 @@ fn players_5v5() -> PlayerDirectory {
                     name: format!("p{i}"),
                     team_key: *team,
                     crosshair_code: None,
-                    steam_id_num: num,
                 }
             })
             .collect(),

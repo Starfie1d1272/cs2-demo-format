@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use chrono::Utc;
-use serde::Serialize;
+pub use cs2df_reader::{DemoRef, Manifest, ToolVersion};
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 use zip::write::SimpleFileOptions;
@@ -27,54 +27,6 @@ pub const EXPORTER_NAME: &str = "cs2df";
 pub const EXPORTER_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PARSER_NAME: &str = "demoparser";
 pub const PARSER_VERSION: &str = "0.42.2+39942c7";
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ToolVersion {
-    pub name: String,
-    pub version: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DemoRef {
-    pub hash: Option<String>,
-    pub source_file_name: Option<String>,
-    pub game_build: Option<u64>,
-    pub header_build_number: Option<i32>,
-    pub patch_version: Option<i32>,
-}
-
-impl DemoRef {
-    pub fn from_header(
-        path: &Path,
-        hash: Option<String>,
-        header: &HashMap<String, String>,
-    ) -> Self {
-        let positive = |key: &str| header.get(key)?.parse::<i32>().ok().filter(|&n| n > 0);
-        Self {
-            hash,
-            source_file_name: path.file_name().map(|s| s.to_string_lossy().into_owned()),
-            // The header exposes engine/protocol numbers, not a Steam public build ID.
-            game_build: None,
-            header_build_number: positive("build_num"),
-            patch_version: positive("patch_version"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Manifest {
-    pub schema_version: String,
-    pub exporter: ToolVersion,
-    pub parser: ToolVersion,
-    pub demo: DemoRef,
-    pub map_name: String,
-    pub tickrate: i64,
-    pub exported_at: String,
-    pub files: BTreeMap<String, String>,
-}
 
 #[derive(Debug, Clone)]
 pub struct ExportOptions {

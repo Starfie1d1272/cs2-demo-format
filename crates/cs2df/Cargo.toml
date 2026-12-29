@@ -9,6 +9,7 @@ name = "cs2df"
 path = "src/main.rs"
 
 [dependencies]
+cs2df-reader = { path = "../cs2df-reader", version = "6.2.0" }
 parser = { path = "../demoparser" }
 clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }

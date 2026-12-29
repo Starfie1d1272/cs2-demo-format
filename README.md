@@ -23,6 +23,7 @@ This repository defines that shared shape:
 - **Generated JSON Schema** for Python, Go, Rust, and other tools.
 - **A strict parser and validators** so packages fail loudly when malformed.
 - **A reference Rust exporter** (`cs2df`) that turns `.dem` files into v3 ZIPs.
+- **A lightweight Rust reader** ([`cs2df-reader`](./crates/cs2df-reader/README.md)) for selective 3.x ZIP consumption, shared wire rows and core indexes.
 - **A real v3 fixture** you can inspect without exporting a demo yourself.
 
 The contract lives in [`schemas/index.ts`](./schemas/index.ts) and the generated

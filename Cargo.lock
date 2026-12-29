@@ -329,6 +329,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "cs2df-reader",
  "flate2",
  "hex",
  "jsonschema",
@@ -339,6 +340,15 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "zip",
+]
+
+[[package]]
+name = "cs2df-reader"
+version = "6.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "zip",
 ]
 

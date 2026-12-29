@@ -1,0 +1,11 @@
+[package]
+name = "cs2df-reader"
+version = "6.2.0"
+edition = "2021"
+license = "MIT"
+description = "Lightweight selective reader for CS2 Demo Format v3 ZIP archives"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
