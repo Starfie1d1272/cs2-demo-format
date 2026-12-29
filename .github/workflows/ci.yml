@@ -26,7 +26,7 @@ jobs:
       release: ${{ steps.filter.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with:
           fetch-depth: 0
 
@@ -179,9 +179,13 @@ jobs:
           EOF
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 
+          # Upload the same archive both installed consumers just tested.
+          mkdir -p "$GITHUB_WORKSPACE/release-package"
+          cp "$tgz" "$GITHUB_WORKSPACE/release-package/"
+
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && needs.changes.outputs.release == 'true')
         with:
           name: qualified-cs2df-npm-${{ github.run_id }}-${{ github.run_attempt }}
           path: release-package/cs2-demo-format-*.tgz
@@ -289,7 +293,7 @@ jobs:
           Compress-Archive -Path dist/* -DestinationPath "cs2df-v$version-$env:TARGET.zip" -Force
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && needs.changes.outputs.release == 'true')
         with:
           name: qualified-cs2df-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.target }}
           path: |

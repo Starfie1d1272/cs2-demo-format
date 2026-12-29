@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           source=$(git rev-parse HEAD)
-          [[ "$source" == "$GITHUB_SHA" ]] || { echo "The tag moved after the run started." >&2; exit 1; }
+          [[ "$source" == "$(git rev-parse "$GITHUB_SHA^{commit}")" ]] || { echo "The tag moved after the run started." >&2; exit 1; }
           git merge-base --is-ancestor "$source" origin/main || { echo "The tag is not on main." >&2; exit 1; }
           node_version=$(cat .node-version)
           [[ "$node_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
