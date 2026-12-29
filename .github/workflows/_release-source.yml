@@ -1,0 +1,70 @@
+name: Qualify release source
+
+on:
+  workflow_call:
+    outputs:
+      run_id:
+        value: ${{ jobs.source.outputs.run_id }}
+      artifact_set:
+        value: ${{ jobs.source.outputs.artifact_set }}
+      node_version:
+        value: ${{ jobs.source.outputs.node_version }}
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      run_id: ${{ steps.qualify.outputs.run_id }}
+      artifact_set: ${{ steps.qualify.outputs.artifact_set }}
+      node_version: ${{ steps.qualify.outputs.node_version }}
+    steps:
+      - name: Require a version tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$GITHUB_REF" == "refs/tags/$TAG" && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+            echo "Select a version tag, not a branch." >&2
+            exit 1
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact main qualification
+        id: qualify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          source=$(git rev-parse HEAD)
+          [[ "$source" == "$GITHUB_SHA" ]] || { echo "The tag moved after the run started." >&2; exit 1; }
+          git merge-base --is-ancestor "$source" origin/main || { echo "The tag is not on main." >&2; exit 1; }
+          node_version=$(cat .node-version)
+          [[ "$node_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "v$(node -p "require('./package.json').version")" == "$TAG" ]] || { echo "The tag does not match package.json." >&2; exit 1; }
+          base="repos/$GITHUB_REPOSITORY/actions"
+          run=$(gh api --method GET "$base/workflows/ci.yml/runs" -f branch=main -f head_sha="$source" -F per_page=30 \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | max_by(.run_number) // {}')
+          id=$(jq -r '.id // empty' <<< "$run")
+          attempt=$(jq -r '.run_attempt // empty' <<< "$run")
+          if [[ -z "$id" || "$(jq -r '.conclusion' <<< "$run")" != success || "$(jq -r '.head_repository.full_name' <<< "$run")" != "$GITHUB_REPOSITORY" ]]; then
+            echo "Latest exact main CI is missing, still running or failed: $source" >&2
+            exit 1
+          fi
+          jobs=$(gh api "$base/runs/$id/attempts/$attempt/jobs?per_page=100")
+          for job in 'contract / TypeScript' 'rust / lint & test' \
+            'rust / build (aarch64-apple-darwin)' 'rust / build (x86_64-pc-windows-msvc)' 'rust / build (x86_64-unknown-linux-gnu)'; do
+            if ! jq -e --arg job "$job" 'any(.jobs[]; .name == $job and .conclusion == "success")' <<< "$jobs" >/dev/null; then
+              echo "Main CI did not actually pass $job (run $id). Run CI on main with full qualification." >&2
+              exit 1
+            fi
+          done
+          echo "run_id=$id" >> "$GITHUB_OUTPUT"
+          echo "artifact_set=$id-$attempt" >> "$GITHUB_OUTPUT"
+          echo "node_version=$node_version" >> "$GITHUB_OUTPUT"

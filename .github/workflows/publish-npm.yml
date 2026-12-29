@@ -7,49 +7,42 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
-  id-token: write
 
 jobs:
+  source:
+    uses: ./.github/workflows/_release-source.yml
+
   publish:
     name: Publish cs2-demo-format
+    needs: source
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Download the exact package already tested by main CI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          run_install: false
+          name: qualified-cs2df-npm-${{ needs.source.outputs.artifact_set }}
+          path: artifacts
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.run_id }}
+          digest-mismatch: error
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .node-version
+          node-version: ${{ needs.source.outputs.node_version }}
           registry-url: https://registry.npmjs.org
-          cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Format check
-        run: pnpm format:check
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Check versions
-        run: pnpm check:versions
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Build
-        run: pnpm build
-
-      - name: Validate fixtures
-        run: pnpm validate:fixtures
-
-      - name: Publish to npm
-        run: npm publish
+      - name: Publish verified package to npm
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tgz="artifacts/cs2-demo-format-${TAG#v}.tgz"
+          sha256sum "$tgz"
+          npm publish "$tgz"

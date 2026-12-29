@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -22,6 +23,7 @@ jobs:
     outputs:
       ts: ${{ steps.filter.outputs.ts }}
       rust: ${{ steps.filter.outputs.rust }}
+      release: ${{ steps.filter.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
@@ -48,16 +50,22 @@ jobs:
               - '.github/workflows/ci.yml'
             rust:
               - 'crates/**'
+              - 'package.json'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
               - 'fixtures/v3-mid/**'
               - '.github/workflows/ci.yml'
+            release:
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/_release-source.yml'
+              - '.github/workflows/release.yml'
+              - '.github/workflows/publish-npm.yml'
 
   contract-typescript:
     name: contract / TypeScript
     needs: changes
-    if: needs.changes.outputs.ts == 'true'
+    if: needs.changes.outputs.ts == 'true' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,10 +179,19 @@ jobs:
           EOF
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" -p tsconfig.json
 
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: qualified-cs2df-npm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-package/cs2-demo-format-*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
   rust:
     name: rust / lint & test
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -202,7 +219,9 @@ jobs:
   rust-build-matrix:
     name: rust / build (${{ matrix.target }})
     needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.rust == 'true'
+    if: >-
+      (github.ref == 'refs/heads/main' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')) ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.release == 'true')
     strategy:
       fail-fast: false
       matrix:
@@ -243,3 +262,38 @@ jobs:
           ./target/${{ matrix.target }}/release/cs2df.exe --version
           Compress-Archive -Path fixtures/v3-mid/*.json -DestinationPath $env:TEMP/v3-mid.zip -Force
           ./target/${{ matrix.target }}/release/cs2df.exe validate $env:TEMP/v3-mid.zip --strict
+
+      - name: Package the smoke-tested binary (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist
+          cp "./target/$TARGET/release/cs2df" dist/cs2df
+          cp LICENSE README.md THIRD-PARTY-LICENSES.txt dist/
+          tar -C dist -czf "cs2df-v$version-$TARGET.tar.gz" cs2df LICENSE README.md THIRD-PARTY-LICENSES.txt
+
+      - name: Package the smoke-tested binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $version = node -p "require('./package.json').version"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "./target/$env:TARGET/release/cs2df.exe" dist/cs2df.exe
+          Copy-Item LICENSE, README.md, THIRD-PARTY-LICENSES.txt dist/
+          Compress-Archive -Path dist/* -DestinationPath "cs2df-v$version-$env:TARGET.zip" -Force
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: qualified-cs2df-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.target }}
+          path: |
+            cs2df-v*.tar.gz
+            cs2df-v*.zip
+          if-no-files-found: error
+          retention-days: 30

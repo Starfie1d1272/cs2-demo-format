@@ -6,86 +6,42 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  actions: read
+  contents: read
 
 jobs:
-  build:
-    name: build (${{ matrix.target }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: "1.101.0"
-          targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - name: Build release binary
-        run: cargo build --release -p cs2df --target ${{ matrix.target }}
-
-      - name: Smoke test & package (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          BIN="./target/${{ matrix.target }}/release/cs2df"
-          "$BIN" --version
-          (cd fixtures/v3-mid && zip -q /tmp/v3-mid.zip *.json)
-          "$BIN" validate /tmp/v3-mid.zip --strict
-          VERSION="${GITHUB_REF_NAME#v}"
-          mkdir -p dist
-          cp "$BIN" dist/cs2df
-          cp LICENSE README.md THIRD-PARTY-LICENSES.txt dist/
-          tar -C dist -czf "cs2df-v${VERSION}-${{ matrix.target }}.tar.gz" cs2df LICENSE README.md THIRD-PARTY-LICENSES.txt
-
-      - name: Smoke test & package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $bin = "./target/${{ matrix.target }}/release/cs2df.exe"
-          & $bin --version
-          Compress-Archive -Path fixtures/v3-mid/*.json -DestinationPath $env:TEMP/v3-mid.zip -Force
-          & $bin validate $env:TEMP/v3-mid.zip --strict
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item $bin dist/cs2df.exe
-          Copy-Item LICENSE, README.md, THIRD-PARTY-LICENSES.txt dist/
-          Compress-Archive -Path dist/* -DestinationPath "cs2df-v${version}-${{ matrix.target }}.zip" -Force
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cs2df-${{ matrix.target }}
-          path: |
-            cs2df-v*.tar.gz
-            cs2df-v*.zip
+  source:
+    uses: ./.github/workflows/_release-source.yml
 
   release:
-    needs: build
+    needs: source
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: qualified-cs2df-${{ needs.source.outputs.artifact_set }}-*
           path: artifacts
           merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.run_id }}
+          digest-mismatch: error
 
-      - name: Generate SHA256SUMS.txt & publish GitHub Release
+      - name: Generate SHA256SUMS.txt and publish GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           cd artifacts
-          sha256sum cs2df-v* > SHA256SUMS.txt
-          gh release create "${{ github.ref_name }}" cs2df-v* SHA256SUMS.txt \
-            --title "${{ github.ref_name }}" \
-            --generate-notes
+          files=(
+            "cs2df-$TAG-aarch64-apple-darwin.tar.gz"
+            "cs2df-$TAG-x86_64-pc-windows-msvc.zip"
+            "cs2df-$TAG-x86_64-unknown-linux-gnu.tar.gz"
+          )
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release create "$TAG" "${files[@]}" SHA256SUMS.txt \
+            --verify-tag --title "$TAG" --generate-notes
