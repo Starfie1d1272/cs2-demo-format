@@ -37,7 +37,6 @@ fn make_players() -> PlayerDirectory {
                     name: i.to_string(),
                     team_key: *t,
                     crosshair_code: None,
-                    steam_id_num: num,
                 }
             })
             .collect(),
@@ -151,14 +150,12 @@ fn kills_after_round_end_before_next_start_are_kept_in_previous_round() {
             name: "attacker".to_string(),
             team_key: TeamKey::TeamA,
             crosshair_code: None,
-            steam_id_num: 76561198000000001,
         },
         PlayerRow {
             steam_id64: "76561198000000002".to_string(),
             name: "victim".to_string(),
             team_key: TeamKey::TeamB,
             crosshair_code: None,
-            steam_id_num: 76561198000000002,
         },
     ]);
     let mut side_map = HashMap::new();
@@ -311,14 +308,12 @@ fn round_restart_keeps_previous_result_and_excludes_abandoned_ticks() {
             name: "attacker".to_string(),
             team_key: TeamKey::TeamA,
             crosshair_code: None,
-            steam_id_num: 76561198000000001,
         },
         PlayerRow {
             steam_id64: "76561198000000002".to_string(),
             name: "victim".to_string(),
             team_key: TeamKey::TeamB,
             crosshair_code: None,
-            steam_id_num: 76561198000000002,
         },
     ]);
     let hurts: Vec<HurtRawRow> = [130, 160, 180]
@@ -482,8 +477,8 @@ fn builder_uses_demo_tickrate_and_sorts_parser_rows() {
     let death = |killer: usize, victim: usize, tick: i64| DeathRawRow {
         tick,
         total_rounds_played: 0,
-        user_steamid: Some(players.rows[victim].steam_id_num),
-        attacker_steamid: Some(players.rows[killer].steam_id_num),
+        user_steamid: Some(players.rows[victim].steam_id64.parse().unwrap()),
+        attacker_steamid: Some(players.rows[killer].steam_id64.parse().unwrap()),
         assister_steamid: None,
         weapon: Some("ak47".to_string()),
         attacker_active_weapon: None,
@@ -683,7 +678,6 @@ fn replay_round_extends_to_sample_before_next_round_start() {
         name: "p1".to_string(),
         team_key: TeamKey::TeamA,
         crosshair_code: None,
-        steam_id_num: 76561198000000001,
     }]);
     let model = RoundModel::new(
         vec![
@@ -722,7 +716,6 @@ fn replay_marks_round_start_bomb_carrier_from_inventory() {
         name: "p1".to_string(),
         team_key: TeamKey::TeamA,
         crosshair_code: None,
-        steam_id_num: 76561198000000001,
     }]);
     let model = RoundModel::new(
         vec![
@@ -1082,14 +1075,12 @@ fn weapon_span_aggregator_and_round_clipping_rules() {
             name: "p1".into(),
             team_key: TeamKey::TeamA,
             crosshair_code: None,
-            steam_id_num: 76561198000000001,
         },
         PlayerRow {
             steam_id64: "76561198000000002".into(),
             name: "p2".into(),
             team_key: TeamKey::TeamB,
             crosshair_code: None,
-            steam_id_num: 76561198000000002,
         },
     ]);
 

@@ -23,6 +23,10 @@ if (!cargoVersion) {
   throw new Error('crates/cs2df/Cargo.toml: missing version');
 }
 
+const readerToml = readFileSync(join(root, 'crates', 'cs2df-reader', 'Cargo.toml'), 'utf-8');
+const readerVersion = readerToml.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+if (!readerVersion) throw new Error('crates/cs2df-reader/Cargo.toml: missing version');
+
 const schemasTs = readFileSync(join(root, 'schemas', 'index.ts'), 'utf-8');
 const schemasMatch = schemasTs.match(/Canonical Zod Schemas \(v([^)]+)\)/);
 const schemasVersion = schemasMatch?.[1];
@@ -33,6 +37,7 @@ if (!schemasVersion) {
 const versions: Record<string, string> = {
   'package.json': pkgVersion,
   'crates/cs2df/Cargo.toml': cargoVersion,
+  'crates/cs2df-reader/Cargo.toml': readerVersion,
   'schemas/index.ts': schemasVersion,
 };
 

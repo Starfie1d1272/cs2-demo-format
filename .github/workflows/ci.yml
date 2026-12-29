@@ -42,6 +42,7 @@ jobs:
               - 'fixtures/**'
               - 'package.json'
               - 'crates/cs2df/Cargo.toml'
+              - 'crates/cs2df-reader/Cargo.toml'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - '.node-version'
@@ -204,14 +205,16 @@ jobs:
         with:
           toolchain: "1.101.0"
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - run: cargo fmt -p cs2df --check
+      - run: cargo fmt -p cs2df -p cs2df-reader --check
 
-      - run: cargo clippy -p cs2df --all-targets --no-deps -- -D warnings
+      - run: cargo clippy -p cs2df -p cs2df-reader --all-targets --no-deps -- -D warnings
 
       - run: cargo test --workspace
+      - run: cargo check --locked -p cs2df-reader --target wasm32-unknown-unknown
 
       - name: validate fixtures/v3-mid with cs2df
         run: |

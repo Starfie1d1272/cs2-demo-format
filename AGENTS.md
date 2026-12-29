@@ -25,6 +25,7 @@ cargo build --release -p cs2df
 | Generated contract | `spec/*.schema.json` | JSON Schema for non-TypeScript consumers |
 | Reference parser | `parser/index.ts` | 3.x forward-compatible ZIP parser |
 | Reference exporter | `crates/cs2df/` | Pure-Rust exporter & validator CLI (`cs2df`) |
+| Rust consumer | `crates/cs2df-reader/` | Selective ZIP reader, shared wire types and core indexes |
 | Human contract | `docs/field-contract.md` | File-by-file field semantics and calculation rules |
 | Validators | `scripts/validate-fixtures.ts`, `scripts/test-parser.ts` | Schema, forward-compat, and package-level QA |
 
@@ -69,7 +70,7 @@ playerStats.adr = damageHealth / rounds
   changes → major.
 - New optional fields or new generated schemas → minor.
 - Documentation-only fixes → patch.
-- For releases, update `package.json`, `crates/cs2df/Cargo.toml`,
+- For releases, update `package.json`, `crates/cs2df/Cargo.toml`, `crates/cs2df-reader/Cargo.toml`,
   `schemas/index.ts` header, `README.md`, `README.zh-CN.md`,
   `CHANGELOG.md`, regenerate `spec/` if schemas changed, run
   `pnpm check:versions`, verify, then tag `vX.Y.Z`.

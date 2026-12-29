@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{anyhow, Result};
-use serde::Serialize;
+pub use cs2df_reader::RoundRow;
 
 use crate::enums::{normalize_round_end_reason, EconomyType, Side, TeamKey};
 
@@ -64,10 +64,7 @@ impl RoundModel {
             if let (Some(ns), Some(wns)) = (next_start, w.next_start_tick) {
                 next_start = Some(ns.min(wns));
             }
-            let event_end = match next_start {
-                Some(ns) => ns - 1,
-                None => w.end_tick,
-            };
+            let event_end = cs2df_reader::event_end_tick(w.end_tick, next_start);
             event_end_by_round.insert(w.round_number, event_end);
         }
         Self {
@@ -117,24 +114,6 @@ impl RoundModel {
             None
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RoundRow {
-    pub round_number: i64,
-    pub start_tick: i64,
-    pub freeze_end_tick: i64,
-    pub end_tick: i64,
-    pub team_a_side: Side,
-    pub team_b_side: Side,
-    pub team_a_score_before: i64,
-    pub team_b_score_before: i64,
-    pub team_a_economy: EconomyType,
-    pub team_b_economy: EconomyType,
-    pub winner_team_key: TeamKey,
-    pub winner_side: Side,
-    pub end_reason: String,
 }
 
 #[inline]

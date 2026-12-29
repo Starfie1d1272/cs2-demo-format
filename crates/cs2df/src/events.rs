@@ -1,5 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
+pub use cs2df_reader::{
+    round_ties_even_i64, DamageRow, EconomyRow, KillRow, MatchRow, PlayerRow, Pos3, TeamMatchInfo,
+};
 use serde::Serialize;
 
 use crate::enums::{
@@ -9,65 +12,12 @@ use crate::enums::{
 use crate::rounds::{valid_sid64, PlayerInfoRow, RoundModel, RoundRow};
 
 #[inline]
-pub fn round_ties_even_i64(v: f64) -> i64 {
-    if !v.is_finite() {
-        0
-    } else {
-        v.round_ties_even() as i64
-    }
-}
-
-#[inline]
 pub fn round_f64(v: f64, decimals: u32) -> f64 {
     if !v.is_finite() {
         return 0.0;
     }
     let factor = 10f64.powi(decimals as i32);
     (v * factor).round_ties_even() / factor
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Pos3 {
-    pub x: i64,
-    pub y: i64,
-    pub z: i64,
-}
-
-impl Pos3 {
-    pub fn from_opts(x: Option<f64>, y: Option<f64>, z: Option<f64>) -> Self {
-        Self {
-            x: round_ties_even_i64(x.filter(|v| v.is_finite()).unwrap_or(0.0)),
-            y: round_ties_even_i64(y.filter(|v| v.is_finite()).unwrap_or(0.0)),
-            z: round_ties_even_i64(z.filter(|v| v.is_finite()).unwrap_or(0.0)),
-        }
-    }
-
-    pub fn from_opts_nullable(x: Option<f64>, y: Option<f64>, z: Option<f64>) -> Option<Self> {
-        let xf = x.filter(|v| v.is_finite());
-        let yf = y.filter(|v| v.is_finite());
-        let zf = z.filter(|v| v.is_finite());
-        if xf.is_none() && yf.is_none() && zf.is_none() {
-            return None;
-        }
-        Some(Self {
-            x: round_ties_even_i64(xf.unwrap_or(0.0)),
-            y: round_ties_even_i64(yf.unwrap_or(0.0)),
-            z: round_ties_even_i64(zf.unwrap_or(0.0)),
-        })
-    }
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlayerRow {
-    #[serde(rename = "steamId64")]
-    pub steam_id64: String,
-    pub name: String,
-    pub team_key: TeamKey,
-    pub crosshair_code: Option<String>,
-    #[serde(skip)]
-    pub steam_id_num: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -82,7 +32,9 @@ impl PlayerDirectory {
         let mut index_by_sid = HashMap::with_capacity(rows.len());
         let mut team_by_sid = HashMap::with_capacity(rows.len());
         for (i, r) in rows.iter().enumerate() {
-            let sid = r.steam_id_num;
+            let Ok(sid) = r.steam_id64.parse::<u64>() else {
+                continue;
+            };
             index_by_sid.insert(sid, i);
             team_by_sid.insert(sid, r.team_key);
         }
@@ -138,35 +90,14 @@ pub fn build_players(player_info: &[PlayerInfoRow]) -> PlayerDirectory {
             name,
             team_key,
             crosshair_code: r.crosshair_code.clone(),
-            steam_id_num: sid,
         });
     }
     out.sort_by(|a, b| {
         a.team_key
             .cmp(&b.team_key)
-            .then_with(|| a.steam_id_num.cmp(&b.steam_id_num))
+            .then_with(|| a.steam_id64.cmp(&b.steam_id64))
     });
     PlayerDirectory::new(out)
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TeamMatchInfo {
-    pub team_key: TeamKey,
-    pub name: Option<String>,
-    pub score: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MatchRow {
-    pub map_name: String,
-    pub tickrate: i64,
-    pub duration_seconds: f64,
-    pub server_name: Option<String>,
-    pub source: &'static str,
-    pub team_a: TeamMatchInfo,
-    pub team_b: TeamMatchInfo,
 }
 
 pub fn build_match(
@@ -227,7 +158,7 @@ pub fn build_match(
         tickrate,
         duration_seconds: duration,
         server_name,
-        source: "demo",
+        source: "demo".to_owned(),
         team_a: TeamMatchInfo {
             team_key: TeamKey::TeamA,
             name: team_a_name,
@@ -280,31 +211,6 @@ pub struct DeathRawRow {
     pub user_x: Option<f64>,
     pub user_y: Option<f64>,
     pub user_z: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct KillRow {
-    pub round_number: i64,
-    pub tick: i64,
-    pub killer_index: Option<usize>,
-    pub victim_index: usize,
-    pub assister_index: Option<usize>,
-    pub flash_assister_index: Option<usize>,
-    pub weapon: String,
-    pub killer_active_weapon: Option<String>,
-    pub victim_active_weapon: Option<String>,
-    pub headshot: bool,
-    pub flash_assist: bool,
-    pub trade_kill: bool,
-    pub trade_death: bool,
-    pub through_smoke: bool,
-    pub no_scope: bool,
-    pub penetrated_objects: i64,
-    pub killer_position: Option<Pos3>,
-    pub victim_position: Pos3,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub killer_blinded: Option<bool>,
 }
 
 pub fn build_kills(
@@ -422,24 +328,6 @@ pub struct HurtRawRow {
     pub user_z: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DamageRow {
-    pub round_number: i64,
-    pub tick: i64,
-    pub attacker_index: Option<usize>,
-    pub victim_index: usize,
-    pub weapon: String,
-    pub hitgroup: &'static str,
-    pub health_damage: i64,
-    pub health_damage_raw: i64,
-    pub armor_damage: i64,
-    pub victim_health_before: i64,
-    pub victim_armor_after: i64,
-    pub attacker_position: Option<Pos3>,
-    pub victim_position: Pos3,
-}
-
 pub fn build_damages(
     hurts: &[HurtRawRow],
     players: &PlayerDirectory,
@@ -481,7 +369,7 @@ pub fn build_damages(
             attacker_index: atk_idx,
             victim_index: vic_idx,
             weapon,
-            hitgroup: normalize_hitgroup(r.hitgroup.as_deref()),
+            hitgroup: normalize_hitgroup(r.hitgroup.as_deref()).to_owned(),
             health_damage: health_dmg,
             health_damage_raw: raw_dmg,
             armor_damage: r.dmg_armor,
@@ -1199,25 +1087,6 @@ pub struct EconomyRawRow {
     pub has_helmet: bool,
     pub has_defuser: bool,
     pub inventory: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EconomyRow {
-    pub round_number: i64,
-    pub player_index: usize,
-    pub start_money: i64,
-    pub money_spent: i64,
-    pub equipment_value: i64,
-    #[serde(rename = "type")]
-    pub eco_type: EconomyType,
-    pub has_armor: bool,
-    pub has_helmet: bool,
-    pub has_defuse_kit: bool,
-    pub primary_weapon: Option<String>,
-    pub secondary_weapon: Option<String>,
-    pub grenade_count: usize,
-    pub grenades: Vec<GrenadeType>,
 }
 
 const ECO_ORDER: [EconomyType; 5] = [

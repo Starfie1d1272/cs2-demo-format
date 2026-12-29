@@ -9,21 +9,7 @@ use zip::ZipArchive;
 
 const EPS: f64 = 0.02;
 
-const REQUIRED_KEYS: [&str; 11] = [
-    "blinds",
-    "bombs",
-    "clutches",
-    "damages",
-    "grenades",
-    "kills",
-    "match",
-    "playerEconomies",
-    "playerStats",
-    "players",
-    "rounds",
-];
-
-const OPTIONAL_KEYS: [&str; 4] = ["duels", "replay", "shots", "weapons"];
+use cs2df_reader::{OPTIONAL_KEYS, REQUIRED_KEYS};
 
 const REPLAY_COLS: [&str; 13] = [
     "x",
