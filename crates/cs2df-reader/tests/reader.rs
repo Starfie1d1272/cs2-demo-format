@@ -6,12 +6,18 @@ use std::{
 };
 use zip::{write::SimpleFileOptions, ZipWriter};
 
-fn fixture() -> Vec<u8> {
+fn fixture(edit: impl FnOnce(&mut serde_json::Value)) -> (Vec<u8>, u64, u64) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/v3-mid");
     let manifest = fs::read(dir.join("manifest.json")).unwrap();
     let parsed: cs2df_reader::Manifest = serde_json::from_slice(&manifest).unwrap();
+    let mut declared: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+    edit(&mut declared);
+    let manifest = serde_json::to_vec(&declared).unwrap();
+    let players_size = fs::metadata(dir.join(&parsed.files["players"]))
+        .unwrap()
+        .len();
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    let opt = SimpleFileOptions::default();
+    let opt = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     zip.start_file("manifest.json", opt).unwrap();
     zip.write_all(&manifest).unwrap();
     for (key, path) in parsed.files {
@@ -31,12 +37,16 @@ fn fixture() -> Vec<u8> {
             zip.write_all(b"deliberately not JSON").unwrap();
         }
     }
-    zip.finish().unwrap().into_inner()
+    (
+        zip.finish().unwrap().into_inner(),
+        manifest.len() as u64,
+        players_size,
+    )
 }
 
 #[test]
 fn golden_selective_core_and_event_window() {
-    let bytes = fixture();
+    let (bytes, _, _) = fixture(|_| {});
     let mut package = DemoPackage::from_bytes(&bytes, ReadLimits::default()).unwrap();
     assert_eq!(package.schema_minor(), 0);
     assert_eq!(package.status("replay"), Some(StreamStatus::Unloaded));
@@ -73,4 +83,30 @@ fn golden_selective_core_and_event_window() {
         DemoPackage::from_bytes(&bytes, limit).err().unwrap().phase,
         Phase::Limit
     );
+}
+
+#[test]
+fn archive_rejects_ambiguous_paths_and_exhausted_inflation_budget() {
+    for path in ["../kills.json", "players.json"] {
+        let (bytes, _, _) = fixture(|m| m["files"]["kills"] = path.into());
+        let err = DemoPackage::from_bytes(&bytes, ReadLimits::default())
+            .err()
+            .unwrap();
+        assert_eq!((err.key.as_str(), err.phase), ("manifest", Phase::Validate));
+    }
+    let (bytes, manifest_size, players_size) = fixture(|_| {});
+    let limits = ReadLimits {
+        max_stream_bytes: players_size - 1,
+        ..ReadLimits::default()
+    };
+    let mut package = DemoPackage::from_bytes(&bytes, limits).unwrap();
+    assert_eq!(package.read_players().unwrap_err().phase, Phase::Limit);
+    assert_eq!(package.status("players"), Some(StreamStatus::Failed));
+    let limits = ReadLimits {
+        max_total_read_bytes: manifest_size + players_size,
+        ..ReadLimits::default()
+    };
+    let mut package = DemoPackage::from_bytes(&bytes, limits).unwrap();
+    assert!(!package.read_players().unwrap().is_empty());
+    assert_eq!(package.read_players().unwrap_err().phase, Phase::Limit);
 }
