@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 pub use cs2df_reader::{
-    round_ties_even_i64, DamageRow, EconomyRow, KillRow, MatchRow, PlayerRow, Pos3, TeamMatchInfo,
+    round_ties_even_i64, BlindRow, BombRow, ClutchRow, DamageRow, EconomyRow, GrenadeRow, KillRow,
+    MatchRow, PlayerRow, PlayerStatsRow, Pos3, TeamMatchInfo,
 };
 use serde::Serialize;
 
@@ -391,17 +392,6 @@ pub struct BlindRawRow {
     pub blind_duration: f64,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BlindRow {
-    pub round_number: i64,
-    pub tick: i64,
-    pub flash_id: Option<String>,
-    pub flasher_index: usize,
-    pub flashed_index: usize,
-    pub duration_seconds: f64,
-}
-
 pub fn build_blinds(
     blinds: &[BlindRawRow],
     players: &PlayerDirectory,
@@ -455,18 +445,6 @@ pub struct BombRawEvent {
     pub user_last_place_name: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BombRow {
-    pub round_number: i64,
-    pub tick: i64,
-    #[serde(rename = "type")]
-    pub event_type: BombEventKind,
-    pub site: Option<&'static str>,
-    pub actor_index: Option<usize>,
-    pub position: Pos3,
-}
-
 pub fn build_bombs(
     bomb_events: &[BombRawEvent],
     players: &PlayerDirectory,
@@ -514,7 +492,7 @@ pub fn build_bombs(
             round_number: n,
             tick: r.tick,
             event_type: r.kind,
-            site,
+            site: site.map(str::to_owned),
             actor_index: players.idx(r.user_steamid),
             position: Pos3::from_opts(r.user_x, r.user_y, r.user_z),
         });
@@ -566,24 +544,6 @@ pub struct InfernoFireRaw {
     pub fire_points: Vec<Pos3>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GrenadeRow {
-    pub round_number: i64,
-    pub grenade_id: Option<String>,
-    pub throw_tick: i64,
-    pub effect_tick: i64,
-    pub destroy_tick: Option<i64>,
-    #[serde(skip)]
-    pub entity_id: Option<i64>,
-    pub grenade: GrenadeType,
-    pub thrower_index: usize,
-    pub throw_position: Pos3,
-    pub effect_position: Pos3,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fire_points: Option<Vec<Pos3>>,
-}
-
 pub fn build_grenades(
     grenade_throws: &[GrenadeThrowRaw],
     grenade_detonations: &[GrenadeDetonationRaw],
@@ -625,6 +585,10 @@ pub fn build_grenades(
     }
     throws.sort_by_key(|t| t.tick);
 
+    struct GrenadeItem {
+        row: GrenadeRow,
+        entity_id: Option<i64>,
+    }
     let mut out = Vec::new();
     for r in grenade_detonations {
         let Some(n) = round_model.round_for_event(r.tick, r.total_rounds_played) else {
@@ -691,18 +655,20 @@ pub fn build_grenades(
             }
         }
 
-        out.push(GrenadeRow {
-            round_number: n,
-            grenade_id,
-            throw_tick,
-            effect_tick: r.tick,
-            destroy_tick,
+        out.push(GrenadeItem {
             entity_id: detonate_entity_id,
-            grenade: r.grenade_type,
-            thrower_index: thrower_idx,
-            throw_position: throw_pos,
-            effect_position: Pos3::from_opts(r.x, r.y, r.z),
-            fire_points: None,
+            row: GrenadeRow {
+                round_number: n,
+                grenade_id,
+                throw_tick,
+                effect_tick: r.tick,
+                destroy_tick,
+                grenade: r.grenade_type,
+                thrower_index: thrower_idx,
+                throw_position: throw_pos,
+                effect_position: Pos3::from_opts(r.x, r.y, r.z),
+                fire_points: None,
+            },
         });
     }
 
@@ -730,7 +696,8 @@ pub fn build_grenades(
         .collect();
     expires.sort_by_key(|e| e.tick);
 
-    for g in out.iter_mut() {
+    for item in out.iter_mut() {
+        let g = &mut item.row;
         if g.grenade != GrenadeType::Molotov || g.destroy_tick.is_some() {
             continue;
         }
@@ -776,8 +743,9 @@ pub fn build_grenades(
         lst.sort_unstable();
     }
 
-    for g in out.iter_mut() {
-        let Some(eid) = g.entity_id.take() else {
+    for item in out.iter_mut() {
+        let g = &mut item.row;
+        let Some(eid) = item.entity_id.take() else {
             continue;
         };
         if g.grenade != GrenadeType::Smoke {
@@ -831,11 +799,12 @@ pub fn build_grenades(
         .collect();
 
     // Pass A: direct entity_id match
-    for g in out.iter_mut() {
+    for item in out.iter_mut() {
+        let g = &mut item.row;
         if !matches!(g.grenade, GrenadeType::Molotov | GrenadeType::Incendiary) {
             continue;
         }
-        let Some(geid) = g.entity_id else {
+        let Some(geid) = item.entity_id else {
             continue;
         };
         let mut best_idx: Option<usize> = None;
@@ -858,7 +827,8 @@ pub fn build_grenades(
 
     // Pass B: spatiotemporal fallback with centroid distance cap (512 game units)
     const MAX_FIRE_DIST_SQ: i128 = 512 * 512;
-    for g in out.iter_mut() {
+    for item in out.iter_mut() {
+        let g = &mut item.row;
         if !matches!(g.grenade, GrenadeType::Molotov | GrenadeType::Incendiary)
             || g.fire_points.is_some()
         {
@@ -897,12 +867,7 @@ pub fn build_grenades(
         }
     }
 
-    // Clear temporary entity_id for molotovs too
-    for g in out.iter_mut() {
-        g.entity_id = None;
-    }
-
-    out
+    out.into_iter().map(|item| item.row).collect()
 }
 
 #[derive(Debug, Clone)]
@@ -987,18 +952,6 @@ pub fn build_weapons(
     }
     out.sort_by_key(|w| (w.round_number, w.start_tick, w.entity_id));
     out
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClutchRow {
-    pub round_number: i64,
-    pub tick: i64,
-    pub clutcher_index: usize,
-    pub opponent_count: usize,
-    pub won: bool,
-    pub survived: bool,
-    pub kill_count: usize,
 }
 
 pub fn build_clutches(
@@ -1202,7 +1155,7 @@ pub fn build_economies(
             primary_weapon: primary,
             secondary_weapon: secondary,
             grenade_count,
-            grenades,
+            grenades: Some(grenades),
         });
         team_round_types.entry((n, key)).or_default().push(eco_type);
     }
@@ -1246,58 +1199,6 @@ pub fn build_economies(
     }
 
     out
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlayerStatsRow {
-    pub player_index: usize,
-    pub rounds: usize,
-    pub kills: usize,
-    pub deaths: usize,
-    pub assists: usize,
-    pub damage_health: i64,
-    pub damage_armor: i64,
-    pub utility_damage: i64,
-    pub headshot_count: usize,
-    pub first_kill_count: usize,
-    pub first_death_count: usize,
-    pub trade_kill_count: usize,
-    pub trade_death_count: usize,
-    pub no_scope_kill_count: usize,
-    pub wallbang_kill_count: usize,
-    pub collateral_kill_count: usize,
-    pub bomb_plant_count: usize,
-    pub bomb_defuse_count: usize,
-    pub one_kill_count: usize,
-    pub two_kill_count: usize,
-    pub three_kill_count: usize,
-    pub four_kill_count: usize,
-    pub five_kill_count: usize,
-    pub vs_one_count: usize,
-    pub vs_one_won_count: usize,
-    pub vs_one_lost_count: usize,
-    pub vs_two_count: usize,
-    pub vs_two_won_count: usize,
-    pub vs_two_lost_count: usize,
-    pub vs_three_count: usize,
-    pub vs_three_won_count: usize,
-    pub vs_three_lost_count: usize,
-    pub vs_four_count: usize,
-    pub vs_four_won_count: usize,
-    pub vs_four_lost_count: usize,
-    pub vs_five_count: usize,
-    pub vs_five_won_count: usize,
-    pub vs_five_lost_count: usize,
-    pub kast_rounds: usize,
-    pub flash_assist_count: usize,
-    pub enemy_flash_duration_seconds: f64,
-    pub team_flash_duration_seconds: f64,
-    pub combat_death_count: usize,
-    pub bomb_death_count: usize,
-    pub adr: f64,
-    pub kast: f64,
-    pub average_utility_damage_per_round: f64,
 }
 
 struct StatsAccum {

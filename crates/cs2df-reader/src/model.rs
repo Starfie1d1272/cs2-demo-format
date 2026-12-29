@@ -1,4 +1,4 @@
-use crate::{EconomyType, GrenadeType, Side, TeamKey};
+use crate::{BombEventKind, EconomyType, GrenadeType, Side, TeamKey};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -102,8 +102,8 @@ pub struct EconomyRow {
     pub primary_weapon: Option<String>,
     pub secondary_weapon: Option<String>,
     pub grenade_count: usize,
-    #[serde(default)]
-    pub grenades: Vec<GrenadeType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grenades: Option<Vec<GrenadeType>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,4 +202,107 @@ pub fn round_ties_even_i64(v: f64) -> i64 {
     } else {
         0
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlindRow {
+    pub round_number: i64,
+    pub tick: i64,
+    pub flash_id: Option<String>,
+    pub flasher_index: usize,
+    pub flashed_index: usize,
+    pub duration_seconds: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BombRow {
+    pub round_number: i64,
+    pub tick: i64,
+    #[serde(rename = "type")]
+    pub event_type: BombEventKind,
+    pub site: Option<String>,
+    pub actor_index: Option<usize>,
+    pub position: Pos3,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrenadeRow {
+    pub round_number: i64,
+    pub grenade_id: Option<String>,
+    pub throw_tick: i64,
+    pub effect_tick: i64,
+    pub destroy_tick: Option<i64>,
+    pub grenade: GrenadeType,
+    pub thrower_index: usize,
+    pub throw_position: Pos3,
+    pub effect_position: Pos3,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fire_points: Option<Vec<Pos3>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClutchRow {
+    pub round_number: i64,
+    pub tick: i64,
+    pub clutcher_index: usize,
+    pub opponent_count: usize,
+    pub won: bool,
+    pub survived: bool,
+    pub kill_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerStatsRow {
+    pub player_index: usize,
+    pub rounds: usize,
+    pub kills: usize,
+    pub deaths: usize,
+    pub assists: usize,
+    pub damage_health: i64,
+    pub damage_armor: i64,
+    pub utility_damage: i64,
+    pub headshot_count: usize,
+    pub first_kill_count: usize,
+    pub first_death_count: usize,
+    pub trade_kill_count: usize,
+    pub trade_death_count: usize,
+    pub no_scope_kill_count: usize,
+    pub wallbang_kill_count: usize,
+    pub collateral_kill_count: usize,
+    pub bomb_plant_count: usize,
+    pub bomb_defuse_count: usize,
+    pub one_kill_count: usize,
+    pub two_kill_count: usize,
+    pub three_kill_count: usize,
+    pub four_kill_count: usize,
+    pub five_kill_count: usize,
+    pub vs_one_count: usize,
+    pub vs_one_won_count: usize,
+    pub vs_one_lost_count: usize,
+    pub vs_two_count: usize,
+    pub vs_two_won_count: usize,
+    pub vs_two_lost_count: usize,
+    pub vs_three_count: usize,
+    pub vs_three_won_count: usize,
+    pub vs_three_lost_count: usize,
+    pub vs_four_count: usize,
+    pub vs_four_won_count: usize,
+    pub vs_four_lost_count: usize,
+    pub vs_five_count: usize,
+    pub vs_five_won_count: usize,
+    pub vs_five_lost_count: usize,
+    pub kast_rounds: usize,
+    pub flash_assist_count: usize,
+    pub enemy_flash_duration_seconds: f64,
+    pub team_flash_duration_seconds: f64,
+    pub combat_death_count: usize,
+    pub bomb_death_count: usize,
+    pub adr: f64,
+    pub kast: f64,
+    pub average_utility_damage_per_round: f64,
 }

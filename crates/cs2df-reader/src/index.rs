@@ -1,6 +1,6 @@
 use crate::{
-    DamageRow, EconomyRow, KillRow, Manifest, MatchRow, Phase, PlayerRow, ReaderError, Result,
-    RoundRow, TeamKey,
+    BlindRow, BombEventKind, BombRow, ClutchRow, DamageRow, EconomyRow, GrenadeRow, KillRow,
+    Manifest, MatchRow, Phase, PlayerRow, PlayerStatsRow, ReaderError, Result, RoundRow, TeamKey,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -22,8 +22,19 @@ pub struct CoreStreams {
     pub player_economies: Vec<EconomyRow>,
 }
 
+#[derive(Debug, Clone)]
+pub struct FullStreams {
+    pub core: CoreStreams,
+    pub player_stats: Vec<PlayerStatsRow>,
+    pub blinds: Vec<BlindRow>,
+    pub bombs: Vec<BombRow>,
+    pub grenades: Vec<GrenadeRow>,
+    pub clutches: Vec<ClutchRow>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoundEventWindow {
+    pub start_tick: i64,
     pub freeze_end_tick: i64,
     pub result_tick: i64,
     pub event_end_tick: i64,
@@ -31,6 +42,10 @@ pub struct RoundEventWindow {
 impl RoundEventWindow {
     pub fn contains(self, tick: i64) -> bool {
         (self.freeze_end_tick..=self.event_end_tick).contains(&tick)
+    }
+    /// Source damage can legitimately occur during freeze time, unlike ordinary combat events.
+    pub fn contains_damage(self, tick: i64) -> bool {
+        (self.start_tick..=self.event_end_tick).contains(&tick)
     }
 }
 /// Winner determination is not the end of the observation window for a nonfinal round.
@@ -45,6 +60,7 @@ pub struct CoreIndex {
     pub event_windows: BTreeMap<i64, RoundEventWindow>,
     pub post_round_kill_rows: usize,
     pub post_round_damage_rows: usize,
+    pub pre_freeze_damage_rows: usize,
 }
 fn invalid(key: &str, detail: impl Into<String>) -> ReaderError {
     ReaderError::new(key, Phase::Validate, detail)
@@ -149,6 +165,7 @@ fn validate_selected(
         event_windows.insert(
             n,
             RoundEventWindow {
+                start_tick: r.start_tick,
                 freeze_end_tick: r.freeze_end_tick,
                 result_tick: r.end_tick,
                 event_end_tick: end,
@@ -156,22 +173,13 @@ fn validate_selected(
         );
     }
     let player_valid = |p: usize| p < players.len();
-    let check_event = |key: &str, i: usize, round: i64, tick: i64| -> Result<bool> {
-        let window = event_windows
-            .get(&round)
-            .ok_or_else(|| invalid(key, format!("unknown round at row {i}")))?;
-        if !window.contains(tick) {
-            return Err(invalid(
-                key,
-                format!("event outside canonical window at row {i}"),
-            ));
-        }
-        Ok(tick > window.result_tick)
-    };
     let mut post_round_kill_rows = 0;
     let mut post_round_damage_rows = 0;
+    let mut pre_freeze_damage_rows = 0;
     for (i, k) in kills.iter().enumerate() {
-        post_round_kill_rows += usize::from(check_event("kills", i, k.round_number, k.tick)?);
+        post_round_kill_rows += usize::from(
+            k.tick > check_event(&event_windows, "kills", i, k.round_number, k.tick)?.result_tick,
+        );
         if !player_valid(k.victim_index)
             || [k.killer_index, k.assister_index, k.flash_assister_index]
                 .into_iter()
@@ -188,7 +196,9 @@ fn validate_selected(
         }
     }
     for (i, d) in damages.iter().enumerate() {
-        post_round_damage_rows += usize::from(check_event("damages", i, d.round_number, d.tick)?);
+        let window = check_event(&event_windows, "damages", i, d.round_number, d.tick)?;
+        post_round_damage_rows += usize::from(d.tick > window.result_tick);
+        pre_freeze_damage_rows += usize::from(d.tick < window.freeze_end_tick);
         if !player_valid(d.victim_index)
             || d.attacker_index.is_some_and(|p| !player_valid(p))
             || d.weapon.is_empty()
@@ -226,5 +236,143 @@ fn validate_selected(
         event_windows,
         post_round_kill_rows,
         post_round_damage_rows,
+        pre_freeze_damage_rows,
     })
+}
+
+fn check_event(
+    windows: &BTreeMap<i64, RoundEventWindow>,
+    key: &str,
+    i: usize,
+    round: i64,
+    tick: i64,
+) -> Result<RoundEventWindow> {
+    let window = windows
+        .get(&round)
+        .copied()
+        .ok_or_else(|| invalid(key, format!("unknown round at row {i}")))?;
+    let contains = if key == "damages" {
+        window.contains_damage(tick)
+    } else {
+        window.contains(tick)
+    };
+    if !contains {
+        return Err(invalid(
+            key,
+            format!("event outside canonical window at row {i}"),
+        ));
+    }
+    Ok(window)
+}
+
+impl FullStreams {
+    /// Relational validation of all eleven required streams. Source aggregate
+    /// stats remain observations; this does not derive analytical facts or
+    /// replace the strict producer package validator.
+    pub fn validate(&self, manifest: &Manifest) -> Result<CoreIndex> {
+        let index = self.core.validate(manifest)?;
+        let valid_player = |i: usize| i < self.core.players.len();
+        let windows = &index.event_windows;
+        let mut seen = HashSet::new();
+        for (i, s) in self.player_stats.iter().enumerate() {
+            if !valid_player(s.player_index)
+                || !seen.insert(s.player_index)
+                || s.damage_health < 0
+                || s.damage_armor < 0
+                || s.utility_damage < 0
+                || ![
+                    s.adr,
+                    s.kast,
+                    s.average_utility_damage_per_round,
+                    s.enemy_flash_duration_seconds,
+                    s.team_flash_duration_seconds,
+                ]
+                .into_iter()
+                .all(|n| n.is_finite() && n >= 0.)
+                || s.kast > 100.
+            {
+                return Err(invalid(
+                    "playerStats",
+                    format!("invalid or duplicate source stats at row {i}"),
+                ));
+            }
+        }
+        for (i, b) in self.blinds.iter().enumerate() {
+            check_event(windows, "blinds", i, b.round_number, b.tick)?;
+            if !valid_player(b.flasher_index)
+                || !valid_player(b.flashed_index)
+                || !(0.0..=6.0).contains(&b.duration_seconds)
+            {
+                return Err(invalid(
+                    "blinds",
+                    format!("invalid reference or duration at row {i}"),
+                ));
+            }
+        }
+        for (i, b) in self.bombs.iter().enumerate() {
+            check_event(windows, "bombs", i, b.round_number, b.tick)?;
+            if b.actor_index.is_some_and(|p| !valid_player(p))
+                || b.site.as_deref().is_some_and(|s| !matches!(s, "a" | "b"))
+                || (matches!(
+                    b.event_type,
+                    BombEventKind::Planted | BombEventKind::Defused
+                ) && b.actor_index.is_none())
+            {
+                return Err(invalid(
+                    "bombs",
+                    format!("invalid actor or site at row {i}"),
+                ));
+            }
+        }
+        // Stable chronological projection for lifecycle validation only. The
+        // original row order and identities remain untouched for consumers.
+        let mut bomb_order: Vec<_> = self.bombs.iter().enumerate().collect();
+        bomb_order.sort_by_key(|(_, b)| (b.round_number, b.tick));
+        let mut planted = HashSet::new();
+        for (i, b) in bomb_order {
+            match b.event_type {
+                BombEventKind::Planted => {
+                    planted.insert(b.round_number);
+                }
+                BombEventKind::Exploded | BombEventKind::Defused
+                    if !planted.contains(&b.round_number) =>
+                {
+                    return Err(invalid(
+                        "bombs",
+                        format!("terminal bomb event before plant at row {i}"),
+                    ))
+                }
+                _ => {}
+            }
+        }
+        for (i, g) in self.grenades.iter().enumerate() {
+            check_event(windows, "grenades", i, g.round_number, g.throw_tick)?;
+            check_event(windows, "grenades", i, g.round_number, g.effect_tick)?;
+            if let Some(t) = g.destroy_tick {
+                check_event(windows, "grenades", i, g.round_number, t)?;
+            }
+            if !valid_player(g.thrower_index)
+                || g.throw_tick > g.effect_tick
+                || g.destroy_tick.is_some_and(|t| t < g.effect_tick)
+            {
+                return Err(invalid(
+                    "grenades",
+                    format!("invalid thrower or lifecycle at row {i}"),
+                ));
+            }
+        }
+        for (i, c) in self.clutches.iter().enumerate() {
+            check_event(windows, "clutches", i, c.round_number, c.tick)?;
+            if !valid_player(c.clutcher_index)
+                || !(1..=5).contains(&c.opponent_count)
+                || c.kill_count > 5
+            {
+                return Err(invalid(
+                    "clutches",
+                    format!("invalid reference or count at row {i}"),
+                ));
+            }
+        }
+        Ok(index)
+    }
 }
