@@ -1,0 +1,13 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  pr-title:
+    uses: Starfie1d1272/.github/.github/workflows/pr-title.yml@f2a531ef522ceed208e01626781c3c1b1f59f963
+    with:
+      title: ${{ github.event.pull_request.title }}
