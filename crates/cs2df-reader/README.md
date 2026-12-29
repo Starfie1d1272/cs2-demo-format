@@ -7,6 +7,13 @@ a Git dependency pinned to a reviewed CS2DF commit, or as a path dependency
 inside this workspace. The crate version follows the CS2DF product release;
 there is no separate release required for this initial source-only API.
 
+The exporter re-exports the shared row names from its existing Rust modules.
+ZIP JSON, CLI and TypeScript contracts are unchanged. Source-level Rust code
+that constructed the exporter DTOs directly must derive the numeric Steam ID
+from `PlayerRow.steam_id64` instead of `steam_id_num`; `MatchRow.source` and
+`DamageRow.hitgroup` now own `String` values. These changes make the actual
+wire types readable without hidden exporter-only state or borrowed static strings.
+
 ```rust
 use cs2df_reader::{DemoPackage, ReadLimits};
 use std::fs::File;
