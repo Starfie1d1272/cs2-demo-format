@@ -5,7 +5,9 @@ mod index;
 mod model;
 
 pub use enums::*;
-pub use index::{event_end_tick, CombatStreams, CoreIndex, CoreStreams, RoundEventWindow};
+pub use index::{
+    event_end_tick, CombatStreams, CoreIndex, CoreStreams, FullStreams, RoundEventWindow,
+};
 pub use model::*;
 
 use serde::de::DeserializeOwned;
@@ -364,6 +366,32 @@ impl<R: Read + Seek> DemoPackage<R> {
             kills: self.read_kills()?,
             damages: self.read_damages()?,
             player_economies: self.read_player_economies()?,
+        })
+    }
+    pub fn read_player_stats(&mut self) -> Result<Vec<PlayerStatsRow>> {
+        self.required("playerStats")
+    }
+    pub fn read_blinds(&mut self) -> Result<Vec<BlindRow>> {
+        self.required("blinds")
+    }
+    pub fn read_bombs(&mut self) -> Result<Vec<BombRow>> {
+        self.required("bombs")
+    }
+    pub fn read_grenades(&mut self) -> Result<Vec<GrenadeRow>> {
+        self.required("grenades")
+    }
+    pub fn read_clutches(&mut self) -> Result<Vec<ClutchRow>> {
+        self.required("clutches")
+    }
+    /// Read all eleven required v3 streams. Optional research/replay streams are not inflated.
+    pub fn read_full(&mut self) -> Result<FullStreams> {
+        Ok(FullStreams {
+            core: self.read_core()?,
+            player_stats: self.read_player_stats()?,
+            blinds: self.read_blinds()?,
+            bombs: self.read_bombs()?,
+            grenades: self.read_grenades()?,
+            clutches: self.read_clutches()?,
         })
     }
 }

@@ -29,6 +29,11 @@ fn fixture(edit: impl FnOnce(&mut serde_json::Value)) -> (Vec<u8>, u64, u64) {
             "kills",
             "damages",
             "playerEconomies",
+            "playerStats",
+            "blinds",
+            "bombs",
+            "grenades",
+            "clutches",
         ]
         .contains(&key.as_str())
         {
@@ -75,6 +80,28 @@ fn golden_selective_core_and_event_window() {
     );
     assert_eq!(package.status("replay"), Some(StreamStatus::Failed));
     assert!(package.read_value("weapons").unwrap().is_none());
+    let mut full = package.read_full().unwrap();
+    let index = full.validate(package.manifest()).unwrap();
+    for key in cs2df_reader::REQUIRED_KEYS {
+        assert_eq!(package.status(key), Some(StreamStatus::Loaded));
+    }
+    let window = index.event_windows[&full.core.damages[0].round_number];
+    full.core.damages[0].tick = window.start_tick;
+    let counts = full.validate(package.manifest()).unwrap();
+    assert!(counts.pre_freeze_damage_rows > 0);
+    full.core.damages[0].tick = window.start_tick - 1;
+    assert_eq!(
+        full.validate(package.manifest()).unwrap_err().key,
+        "damages"
+    );
+    // Old 3.0 absent held grenade inventory is not an observed empty list.
+    let mut eco = serde_json::to_value(&full.core.player_economies[0]).unwrap();
+    eco.as_object_mut().unwrap().remove("grenades");
+    let omitted: cs2df_reader::EconomyRow = serde_json::from_value(eco.clone()).unwrap();
+    assert!(omitted.grenades.is_none());
+    eco["grenades"] = serde_json::json!([]);
+    let empty: cs2df_reader::EconomyRow = serde_json::from_value(eco).unwrap();
+    assert_eq!(empty.grenades, Some(Vec::new()));
     let limit = ReadLimits {
         max_manifest_bytes: 1,
         ..ReadLimits::default()
