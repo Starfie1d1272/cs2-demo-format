@@ -4,8 +4,10 @@ Selective Rust reader for existing CS2 Demo Format 3.x ZIP packages. It shares
 the producer's wire rows and enums, and depends only on serde, serde_json and
 zip (no demo parser, CLI, filesystem service, or JSON Schema engine). Use it as
 a Git dependency pinned to a reviewed CS2DF commit, or as a path dependency
-inside this workspace. The crate version follows the CS2DF product release;
-there is no separate release required for this initial source-only API.
+inside this workspace. The crate version follows the CS2DF product release.
+Build a standalone candidate from the reviewed tree with
+`cargo package --locked -p cs2df-reader`. The package includes the repository
+MIT license; registry publication remains a separate release decision.
 
 The exporter re-exports the shared row names from its existing Rust modules.
 ZIP JSON, CLI and TypeScript contracts are unchanged. Source-level Rust code
