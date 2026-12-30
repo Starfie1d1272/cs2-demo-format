@@ -3,6 +3,7 @@ name = "cs2df-reader"
 version = "6.2.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/Starfie1d1272/cs2-demo-format"
 description = "Lightweight selective reader for CS2 Demo Format v3 ZIP archives"
 
 [dependencies]
